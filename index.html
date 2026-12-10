@@ -6,281 +6,1005 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Familie">
-<title>Familiengehirn – Test</title>
+<meta name="format-detection" content="telephone=no">
+<title>Familiengehirn</title>
 <style>
+  [hidden] { display: none !important; }
+  * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
   body {
     font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
-    background: #f5f3ee;
-    color: #222;
+    background: #f4f2ed;
+    color: #1f1f1f;
     -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
   }
-  header { padding: 24px 28px 4px; }
-  h1 { font-size: 36px; margin: 0; font-weight: 600; }
-  .datum { font-size: 22px; color: #666; margin-top: 4px; }
-  main { padding: 4px 28px 48px; }
-  .tag { margin-top: 26px; }
-  .tag h2 { font-size: 22px; margin: 0 0 10px; color: #555; font-weight: 600; }
-  .termin {
-    background: #fff;
-    border-radius: 14px;
-    padding: 16px 18px;
-    margin-bottom: 10px;
-    display: -webkit-box;
-    display: -webkit-flex;
-    display: flex;
-    -webkit-align-items: center;
-    align-items: center;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  button {
+    font: inherit;
+    color: inherit;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    -webkit-appearance: none;
   }
-  .zeit { width: 150px; font-size: 20px; color: #666; -webkit-flex-shrink: 0; flex-shrink: 0; }
-  .titel { font-size: 23px; }
-  .leer { color: #888; font-size: 20px; margin: 0; }
-  .fehler { color: #a33; font-size: 20px; }
-  .status {
-    margin-top: 40px;
-    font-size: 15px;
-    color: #555;
-    background: #fff;
-    border-radius: 14px;
-    padding: 16px 18px;
+  input { font: inherit; }
+
+  /* ---------- Kopf ---------- */
+  .kopf { padding: 22px 28px 0; }
+  .kopf-oben { display: -webkit-flex; display: flex; -webkit-align-items: flex-end; align-items: flex-end; -webkit-justify-content: space-between; justify-content: space-between; }
+  .marke { font-size: 15px; color: #8a857c; letter-spacing: 0.04em; text-transform: uppercase; }
+  .heute-datum { font-size: 30px; font-weight: 600; margin-top: 4px; }
+  .uhr { font-size: 52px; font-weight: 300; line-height: 1; letter-spacing: -0.02em; }
+  .leiste { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; -webkit-align-items: center; align-items: center; margin-top: 18px; padding-bottom: 14px; border-bottom: 1px solid #e2ded5; }
+  .leiste > * { margin: 0 14px 8px 0; }
+  .segmente { display: -webkit-flex; display: flex; background: #e7e3da; border-radius: 12px; padding: 3px; }
+  .segmente button { padding: 10px 20px; border-radius: 9px; font-size: 18px; color: #4a4740; }
+  .segmente button.aktiv { background: #fff; color: #1f1f1f; font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+  .blaettern { display: -webkit-flex; display: flex; }
+  .knopf { padding: 11px 18px; border-radius: 12px; background: #fff; font-size: 18px; box-shadow: 0 0 0 1px #e2ded5 inset; margin-right: 6px; }
+  .knopf.pfeil { width: 48px; padding-left: 0; padding-right: 0; font-size: 24px; line-height: 1; }
+  .knopf.primaer { background: #1f1f1f; color: #fff; box-shadow: none; font-weight: 600; }
+  .knopf:disabled { opacity: 0.4; }
+  .rechts { margin-left: auto !important; }
+
+  /* ---------- Inhalt ---------- */
+  main { padding: 6px 28px 60px; }
+  .ueberschrift { font-size: 24px; font-weight: 600; margin: 22px 0 12px; }
+  .unterueberschrift { font-size: 17px; font-weight: 600; color: #8a857c; text-transform: uppercase; letter-spacing: 0.04em; margin: 26px 0 10px; }
+  .leer { color: #8a857c; font-size: 20px; margin: 10px 0; }
+  .laden { color: #8a857c; font-size: 18px; margin: 24px 0; }
+  .fehlertext { color: #a3322a; font-size: 20px; margin: 24px 0 8px; }
+
+  .eintrag { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; background: #fff; border-radius: 14px; margin-bottom: 10px; overflow: hidden; min-height: 64px; }
+  .eintrag .farbe { width: 8px; -webkit-align-self: stretch; align-self: stretch; -webkit-flex-shrink: 0; flex-shrink: 0; }
+  .eintrag .zeit { width: 160px; -webkit-flex-shrink: 0; flex-shrink: 0; padding: 14px 0 14px 18px; font-size: 20px; color: #5f5b53; }
+  .eintrag .was { padding: 14px 18px 14px 0; font-size: 24px; }
+  .eintrag .ort { display: block; font-size: 16px; color: #8a857c; margin-top: 2px; }
+  .klein .eintrag { min-height: 52px; }
+  .klein .eintrag .was { font-size: 20px; }
+  .klein .eintrag .zeit { font-size: 18px; }
+
+  /* ---------- Woche ---------- */
+  .woche { display: -ms-grid; display: grid; grid-template-columns: repeat(7, 1fr); border-left: 1px solid #e2ded5; margin-top: 12px; }
+  .woche .spalte { border-right: 1px solid #e2ded5; min-height: 300px; padding: 0 6px 10px; }
+  .woche .kopfzeile { display: block; width: 100%; text-align: left; padding: 10px 4px; border-bottom: 1px solid #e2ded5; margin-bottom: 8px; }
+  .woche .wt { font-size: 15px; color: #8a857c; text-transform: uppercase; letter-spacing: 0.04em; }
+  .woche .nr { font-size: 26px; font-weight: 600; }
+  .woche .heute-spalte .nr { color: #fff; background: #1f1f1f; border-radius: 20px; padding: 0 10px; display: inline-block; }
+  .chip { display: block; border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; font-size: 15px; line-height: 1.25; border-left: 4px solid #999; word-wrap: break-word; }
+  .chip .z { display: block; font-size: 13px; color: #5f5b53; }
+
+  /* ---------- Monat ---------- */
+  .monat { display: grid; grid-template-columns: repeat(7, 1fr); border-left: 1px solid #e2ded5; border-top: 1px solid #e2ded5; margin-top: 12px; }
+  .monat .wtk { padding: 8px 6px; font-size: 14px; color: #8a857c; text-transform: uppercase; letter-spacing: 0.04em; border-right: 1px solid #e2ded5; border-bottom: 1px solid #e2ded5; }
+  .monat .zelle { display: block; cursor: pointer; text-align: left; min-height: 118px; padding: 6px; border-right: 1px solid #e2ded5; border-bottom: 1px solid #e2ded5; background: #fbfaf7; vertical-align: top; overflow: hidden; }
+  .monat .zelle.fremd { background: #f4f2ed; color: #b3aea4; }
+  .monat .zelle .nr { font-size: 18px; font-weight: 600; display: inline-block; min-width: 30px; text-align: center; border-radius: 15px; padding: 2px 0; margin-bottom: 4px; }
+  .monat .zelle.heute .nr { background: #1f1f1f; color: #fff; }
+  .monat .chip { font-size: 13px; padding: 3px 5px; margin-bottom: 3px; border-left-width: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .monat .mehr { font-size: 13px; color: #8a857c; }
+
+  /* ---------- Ebenen (Dienste, Vorlagen) ---------- */
+  .ebene { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: #f4f2ed; overflow-y: auto; -webkit-overflow-scrolling: touch; z-index: 10; }
+  .ebene-innen { padding: 22px 28px 140px; max-width: 980px; margin: 0 auto; }
+  .ebene-kopf { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: space-between; justify-content: space-between; }
+  .ebene-kopf h1 { font-size: 30px; margin: 0; }
+  .hinweis { font-size: 17px; color: #6b675f; margin: 10px 0 0; line-height: 1.4; }
+  .fuss { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid #e2ded5; padding: 14px 28px 22px; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; z-index: 11; }
+  .fuss .text { font-size: 19px; margin-right: auto; }
+
+  .vorlagen-wahl { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; margin-top: 20px; }
+  .vorlage-knopf { background: #fff; border-radius: 14px; padding: 12px 16px 12px 14px; margin: 0 10px 10px 0; text-align: left; box-shadow: 0 0 0 2px transparent inset; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; min-width: 150px; }
+  .vorlage-knopf.aktiv { box-shadow: 0 0 0 3px #1f1f1f inset; }
+  .vorlage-knopf .punkt { width: 18px; height: 18px; border-radius: 9px; margin-right: 12px; -webkit-flex-shrink: 0; flex-shrink: 0; }
+  .vorlage-knopf .k { font-size: 22px; font-weight: 700; display: block; }
+  .vorlage-knopf .n { font-size: 14px; color: #6b675f; display: block; }
+
+  .monatsleiste { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin-top: 22px; }
+  .monatsleiste .name { font-size: 24px; font-weight: 600; margin: 0 14px; min-width: 210px; text-align: center; }
+  .auswahl { display: grid; grid-template-columns: repeat(7, 1fr); margin-top: 12px; border-left: 1px solid #e2ded5; border-top: 1px solid #e2ded5; background: #fff; }
+  .auswahl .wtk { padding: 8px 6px; font-size: 14px; color: #8a857c; text-transform: uppercase; border-right: 1px solid #e2ded5; border-bottom: 1px solid #e2ded5; }
+  .auswahl .tag { display: block; cursor: pointer; min-height: 86px; padding: 6px; text-align: left; border-right: 1px solid #e2ded5; border-bottom: 1px solid #e2ded5; position: relative; }
+  .auswahl .tag.fremd { background: #f4f2ed; }
+  .auswahl .tag .nr { font-size: 18px; font-weight: 600; }
+  .auswahl .tag.vergangen .nr { color: #b3aea4; }
+  .auswahl .tag .da { display: block; font-size: 12px; color: #8a857c; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .auswahl .tag .neu { display: block; margin-top: 4px; border-radius: 8px; padding: 6px 4px; font-size: 18px; font-weight: 700; text-align: center; color: #1f1f1f; }
+
+  .liste-vorschau .zeile { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; background: #fff; border-radius: 12px; padding: 12px 16px; margin-bottom: 8px; font-size: 19px; }
+  .liste-vorschau .zeile .d { width: 140px; -webkit-flex-shrink: 0; flex-shrink: 0; }
+  .liste-vorschau .zeile .t { width: 170px; -webkit-flex-shrink: 0; flex-shrink: 0; font-weight: 700; }
+  .liste-vorschau .zeile .z { color: #5f5b53; }
+  .liste-vorschau .zeile.doppelt { opacity: 0.55; }
+  .liste-vorschau .zeile .warn { margin-left: auto; font-size: 15px; color: #a3322a; padding-left: 12px; }
+
+  .ergebnis { font-size: 26px; font-weight: 600; margin: 40px 0 10px; }
+
+  /* ---------- Vorlagen bearbeiten ---------- */
+  .vorlagen-liste .zeile { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; width: 100%; text-align: left; background: #fff; border-radius: 14px; padding: 16px 18px; margin-bottom: 10px; }
+  .vorlagen-liste .punkt { width: 18px; height: 18px; border-radius: 9px; margin-right: 16px; -webkit-flex-shrink: 0; flex-shrink: 0; }
+  .vorlagen-liste .k { font-size: 22px; font-weight: 700; width: 160px; -webkit-flex-shrink: 0; flex-shrink: 0; }
+  .vorlagen-liste .rest { font-size: 18px; color: #5f5b53; }
+  .formular { background: #fff; border-radius: 16px; padding: 8px 22px 22px; margin-top: 20px; }
+  .feld { margin-top: 18px; }
+  .feld label, .feld .label { display: block; font-size: 15px; color: #6b675f; margin-bottom: 6px; }
+  .feld input[type=text], .feld input[type=time] { width: 100%; font-size: 20px; padding: 12px 14px; border: 1px solid #d9d4ca; border-radius: 10px; background: #fbfaf7; -webkit-appearance: none; }
+  .zwei { display: -webkit-flex; display: flex; }
+  .zwei .feld { -webkit-flex: 1; flex: 1; }
+  .zwei .feld + .feld { margin-left: 14px; }
+  .farbwahl { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+  .farbwahl button { width: 46px; height: 46px; border-radius: 23px; margin: 0 10px 10px 0; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08) inset; }
+  .farbwahl button.aktiv { box-shadow: 0 0 0 3px #fff inset, 0 0 0 3px #1f1f1f; }
+  .farbname { font-size: 16px; color: #6b675f; }
+  .schalter { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+  .schalter button { padding: 10px 16px; border-radius: 22px; margin: 0 8px 8px 0; font-size: 17px; box-shadow: 0 0 0 1px #d9d4ca inset; background: #fbfaf7; }
+  .schalter button.aktiv { background: #1f1f1f; color: #fff; box-shadow: none; }
+  .knopfreihe { margin-top: 24px; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+  .knopf.gefahr { color: #a3322a; }
+
+  /* ---------- Schlüssel, Meldung ---------- */
+  .schluessel { max-width: 520px; margin: 60px auto; background: #fff; border-radius: 16px; padding: 24px; }
+  .meldung { position: fixed; left: 50%; bottom: 30px; -webkit-transform: translateX(-50%); transform: translateX(-50%); background: #1f1f1f; color: #fff; padding: 14px 22px; border-radius: 14px; font-size: 18px; z-index: 20; max-width: 90%; }
+
+  /* ---------- Schmale Bildschirme (Handy, iPad hochkant) ---------- */
+  @media (max-width: 900px) {
+    .woche { display: block; border-left: 0; }
+    .woche .spalte { border-right: 0; min-height: 0; padding: 0 0 6px; }
+    .woche .kopfzeile { padding: 14px 0 8px; }
+    .woche .nr { font-size: 22px; }
+    .chip { font-size: 18px; padding: 10px 12px; }
+    .chip .z { font-size: 15px; }
   }
-  .status ul { padding: 0; margin: 8px 0 0; }
-  .status li { list-style: none; margin: 4px 0; }
-  .ua { font-size: 12px; color: #999; word-break: break-all; margin-top: 10px; }
+  @media (max-width: 600px) {
+    .kopf { padding: 16px 16px 0; }
+    main { padding: 4px 16px 60px; }
+    .heute-datum { font-size: 22px; }
+    .uhr { font-size: 38px; }
+    .segmente button { padding: 8px 12px; font-size: 16px; }
+    .knopf { font-size: 16px; padding: 9px 12px; }
+    .knopf.pfeil { width: 40px; }
+    .rechts { margin-left: 0 !important; }
+    .eintrag .zeit { width: 110px; font-size: 16px; padding-left: 12px; }
+    .eintrag .was { font-size: 19px; }
+    .monat .zelle { min-height: 70px; padding: 3px; }
+    .monat .chip { font-size: 11px; padding: 2px 3px; }
+    .ebene-innen { padding: 16px 16px 140px; }
+    .auswahl .tag { min-height: 64px; padding: 4px; }
+    .auswahl .tag .neu { font-size: 14px; padding: 4px 2px; }
+    .liste-vorschau .zeile { -webkit-flex-wrap: wrap; flex-wrap: wrap; font-size: 17px; }
+    .liste-vorschau .zeile .d, .liste-vorschau .zeile .t { width: auto; margin-right: 12px; }
+    .vorlagen-liste .k { width: 110px; }
+    .fuss { padding: 12px 16px 20px; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>Familiengehirn</h1>
-  <div class="datum" id="datum"></div>
-</header>
-<main>
-  <div id="termine"><p class="leer">Lade Termine …</p></div>
-  <div class="status">
-    <strong>Technik-Test</strong>
-    <ul id="checks"></ul>
-    <div class="ua" id="ua"></div>
-  </div>
-</main>
-<script>
-// Hier die Web-App-URL aus Google Apps Script einfügen (endet auf /exec):
-var API_URL = 'https://script.google.com/macros/s/AKfycbzZiFdx53DZNlsJRsddIzOmLmUGxC8NiKy23FK5NBW1zF1WW36pv0ZDbhFR3mMRLHxv/exec';
+<div id="app">
+  <header class="kopf">
+    <div class="kopf-oben">
+      <div>
+        <div class="marke">Familiengehirn</div>
+        <div class="heute-datum" id="heuteDatum"></div>
+      </div>
+      <div class="uhr" id="uhr"></div>
+    </div>
+    <nav class="leiste">
+      <div class="segmente" id="segmente">
+        <button type="button" data-ansicht="tag">Tag</button>
+        <button type="button" data-ansicht="woche">Woche</button>
+        <button type="button" data-ansicht="monat">Monat</button>
+      </div>
+      <div class="blaettern">
+        <button type="button" class="knopf pfeil" id="zurueck" aria-label="Zurück">‹</button>
+        <button type="button" class="knopf" id="heuteKnopf">Heute</button>
+        <button type="button" class="knopf pfeil" id="weiter" aria-label="Weiter">›</button>
+      </div>
+      <div class="rechts">
+        <button type="button" class="knopf primaer" id="diensteKnopf">Dienste eintragen</button>
+        <button type="button" class="knopf" id="vorlagenKnopf">Vorlagen</button>
+      </div>
+    </nav>
+  </header>
+  <main id="inhalt"><p class="laden">Lade …</p></main>
+</div>
+<div id="ebene" class="ebene" hidden></div>
+<div id="meldung" class="meldung" hidden></div>
 
+<script src="config.js"></script>
+<script>
 (function () {
   'use strict';
 
-  var TAGE = 7;
-  var WOCHENTAGE = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
-  var MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli',
+  // ---------------------------------------------------------------------------
+  // Grundlagen
+  // ---------------------------------------------------------------------------
+
+  const WT_LANG = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+  const WT_KURZ = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  const WT_MO = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+  const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli',
     'August', 'September', 'Oktober', 'November', 'Dezember'];
+  const ERINNERUNGEN = [
+    { min: 10080, text: '1 Woche vorher' },
+    { min: 1440, text: '1 Tag vorher' },
+    { min: 60, text: '1 Stunde vorher' },
+    { min: 30, text: '30 Minuten vorher' },
+    { min: 15, text: '15 Minuten vorher' }
+  ];
+  const FARBNAMEN = {
+    '': 'Farbe des Kalenders', '1': 'Lavendel', '2': 'Salbei', '3': 'Weintraube', '4': 'Flamingo',
+    '5': 'Banane', '6': 'Mandarine', '7': 'Pfau', '8': 'Graphit', '9': 'Heidelbeere',
+    '10': 'Basilikum', '11': 'Tomate'
+  };
+  const AKTUALISIEREN_MS = 5 * 60 * 1000;
 
-  var ergebnisse = [];
+  const zustand = {
+    key: null,
+    ansicht: 'tag',
+    datum: tagBeginn(new Date()),
+    folgtHeute: true,
+    farben: {},
+    kalenderFarbe: '#8a857c',
+    vorlagen: [],
+    cache: {},
+    zeichenNr: 0,
+    bereit: false
+  };
 
-  function el(id) { return document.getElementById(id); }
-  function zweistellig(n) { return (n < 10 ? '0' : '') + n; }
-  function zeitText(d) { return zweistellig(d.getHours()) + ':' + zweistellig(d.getMinutes()); }
+  const $ = (id) => document.getElementById(id);
+
+  function h(tag, attrs) {
+    const el = document.createElement(tag);
+    if (attrs) {
+      Object.keys(attrs).forEach((k) => {
+        const v = attrs[k];
+        if (v === null || v === undefined || v === false) { return; }
+        if (k === 'class') { el.className = v; }
+        else if (k === 'text') { el.textContent = v; }
+        else if (k === 'style') { el.setAttribute('style', v); }
+        else if (k.indexOf('on') === 0) { el.addEventListener(k.slice(2), v); }
+        else { el.setAttribute(k, v === true ? '' : v); }
+      });
+    }
+    for (let i = 2; i < arguments.length; i++) { anhaengen(el, arguments[i]); }
+    return el;
+  }
+  function anhaengen(el, kind) {
+    if (kind === null || kind === undefined || kind === false) { return; }
+    if (Array.isArray(kind)) { kind.forEach((k) => anhaengen(el, k)); return; }
+    el.appendChild(typeof kind === 'string' ? document.createTextNode(kind) : kind);
+  }
+  function leeren(el) { while (el.firstChild) { el.removeChild(el.firstChild); } }
+
+  function zw(n) { return n < 10 ? '0' + n : String(n); }
   function tagBeginn(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
-  function datumText(d) {
-    return WOCHENTAGE[d.getDay()] + ', ' + d.getDate() + '. ' + MONATE[d.getMonth()] + ' ' + d.getFullYear();
+  function plusTage(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
+  function ymd(d) { return d.getFullYear() + '-' + zw(d.getMonth() + 1) + '-' + zw(d.getDate()); }
+  function zeit(d) { return zw(d.getHours()) + ':' + zw(d.getMinutes()); }
+  function gleicherTag(a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
+  function wochenBeginn(d) { const t = tagBeginn(d); return plusTage(t, -((t.getDay() + 6) % 7)); }
+  function langDatum(d) { return WT_LANG[d.getDay()] + ', ' + d.getDate() + '. ' + MONATE[d.getMonth()] + ' ' + d.getFullYear(); }
+  function kurzDatum(d) { return WT_KURZ[d.getDay()] + ', ' + zw(d.getDate()) + '.' + zw(d.getMonth() + 1) + '.'; }
+  function kw(d) {
+    const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    const nr = (t.getUTCDay() + 6) % 7;
+    t.setUTCDate(t.getUTCDate() - nr + 3);
+    const ersterDo = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
+    return 1 + Math.round(((t - ersterDo) / 86400000 - 3 + ((ersterDo.getUTCDay() + 6) % 7)) / 7);
   }
-  function knoten(tag, klasse, inhalt) {
-    var k = document.createElement(tag);
-    if (klasse) { k.className = klasse; }
-    if (inhalt !== undefined) { k.appendChild(document.createTextNode(inhalt)); }
-    return k;
+  function toenung(hex, alpha) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+    if (!m) { return 'rgba(0,0,0,0.06)'; }
+    const n = parseInt(m[1], 16);
+    return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + alpha + ')';
+  }
+  function vorlagenFarbe(v) { return (v && v.farbe && zustand.farben[v.farbe]) || zustand.kalenderFarbe; }
+
+  function meldung(text, dauer) {
+    const m = $('meldung');
+    m.textContent = text;
+    m.hidden = false;
+    clearTimeout(meldung.t);
+    meldung.t = setTimeout(() => { m.hidden = true; }, dauer || 5000);
   }
 
-  // ---------- Technik-Test ----------
-  function pruefe(name, fn) {
-    var ok = false;
-    try { ok = !!fn(); } catch (e) { ok = false; }
-    ergebnisse.push({ name: name, ok: ok });
-  }
-  function syntax(code) {
-    return function () { new Function(code); return true; };
-  }
-  function flexGap() {
-    var box = document.createElement('div');
-    box.style.display = 'flex';
-    box.style.flexDirection = 'column';
-    box.style.rowGap = '1px';
-    box.appendChild(document.createElement('div'));
-    box.appendChild(document.createElement('div'));
-    document.body.appendChild(box);
-    var ok = box.scrollHeight === 1;
-    document.body.removeChild(box);
-    return ok;
-  }
-  function speicher() {
-    localStorage.setItem('fg_test', '1');
-    var ok = localStorage.getItem('fg_test') === '1';
-    localStorage.removeItem('fg_test');
-    return ok;
-  }
+  // ---------------------------------------------------------------------------
+  // Verbindung zu Google Apps Script
+  // ---------------------------------------------------------------------------
 
-  function technikPruefen() {
-    pruefe('fetch', function () { return typeof window.fetch === 'function'; });
-    pruefe('Promise', function () { return typeof window.Promise === 'function'; });
-    pruefe('JavaScript ES2015 (let, =>, class)', syntax('let a = () => `x`; class B {}'));
-    pruefe('JavaScript ES2017 (async/await)', syntax('async function f() { await 1; }'));
-    pruefe('JavaScript ES2020 (?.)', syntax('var a = {}; return a?.b;'));
-    pruefe('CSS Grid', function () { return window.CSS && CSS.supports('display', 'grid'); });
-    pruefe('CSS-Variablen', function () { return window.CSS && CSS.supports('--x', '0'); });
-    pruefe('Flexbox gap', flexGap);
-    pruefe('Speicher (localStorage)', speicher);
-    pruefe('Datumsformat Deutsch (Intl)', function () {
-      return new Intl.DateTimeFormat('de-DE', { weekday: 'long' }).format(new Date(2026, 11, 14)) === 'Montag';
+  function api(params) {
+    return new Promise((resolve, reject) => {
+      if (typeof API_URL === 'undefined' || String(API_URL).indexOf('https://') !== 0) {
+        reject(new Error('Die Datei config.js fehlt oder enthält keine Web-App-Adresse.'));
+        return;
+      }
+      const teile = ['key=' + encodeURIComponent(zustand.key || ''), 't=' + Date.now()];
+      Object.keys(params).forEach((k) => { teile.push(k + '=' + encodeURIComponent(params[k])); });
+      const xhr = new XMLHttpRequest();
+      xhr.open('GET', API_URL + '?' + teile.join('&'), true);
+      xhr.timeout = 90000;
+      xhr.onload = () => {
+        let d = null;
+        try { d = JSON.parse(xhr.responseText); } catch (e) { d = null; }
+        if (!d) { reject(new Error('Unerwartete Antwort von Google (Status ' + xhr.status + ').')); }
+        else if (!d.ok) { reject(new Error(d.fehler || 'Unbekannter Fehler')); }
+        else { resolve(d); }
+      };
+      xhr.onerror = () => reject(new Error('Keine Verbindung zu Google.'));
+      xhr.ontimeout = () => reject(new Error('Google hat nicht rechtzeitig geantwortet.'));
+      xhr.send();
     });
   }
 
-  function checksAnzeigen() {
-    var liste = el('checks');
-    while (liste.firstChild) { liste.removeChild(liste.firstChild); }
-    for (var i = 0; i < ergebnisse.length; i++) {
-      var r = ergebnisse[i];
-      liste.appendChild(knoten('li', '', (r.ok ? '✓ ' : '✗ ') + r.name));
-    }
-    el('ua').textContent = navigator.userAgent;
+  function termineLaden(von, bis, frisch) {
+    const schl = ymd(von) + '_' + ymd(bis);
+    const c = zustand.cache[schl];
+    if (c && !frisch && Date.now() - c.zeit < AKTUALISIEREN_MS) { return Promise.resolve(c.liste); }
+    return api({ aktion: 'termine', von: ymd(von), bis: ymd(bis) }).then((d) => {
+      const liste = d.termine.map((t) => ({
+        titel: t.titel,
+        start: new Date(t.start),
+        ende: new Date(t.ende),
+        ganztags: t.ganztags,
+        ort: t.ort,
+        farbe: t.farbe
+      }));
+      zustand.cache[schl] = { zeit: Date.now(), liste: liste };
+      return liste;
+    });
   }
 
-  // ---------- Schlüssel ----------
-  function schluesselHolen() {
-    var m = /[#&]key=([^&]+)/.exec(location.hash);
-    var key = m ? decodeURIComponent(m[1]) : null;
-    try {
-      if (key) {
-        localStorage.setItem('fg_key', key);
-        // Schlüssel aus der Adresszeile entfernen
-        if (window.history && history.replaceState) {
-          history.replaceState(null, '', location.pathname + location.search);
-        }
-      } else {
-        key = localStorage.getItem('fg_key');
+  function termineAmTag(liste, tag) {
+    const a = tagBeginn(tag);
+    const b = plusTage(a, 1);
+    return liste.filter((t) => t.start < b && t.ende > a).sort(sortierung);
+  }
+  function sortierung(x, y) {
+    if (x.ganztags !== y.ganztags) { return x.ganztags ? -1 : 1; }
+    if (x.start - y.start !== 0) { return x.start - y.start; }
+    return x.titel < y.titel ? -1 : 1;
+  }
+  function zeitSpanne(t, tag) {
+    if (t.ganztags) { return 'ganztägig'; }
+    const a = tagBeginn(tag);
+    const b = plusTage(a, 1);
+    const vorher = t.start < a;
+    const nachher = t.ende > b;
+    if (vorher && nachher) { return 'ganztägig'; }
+    if (vorher) { return 'bis ' + zeit(t.ende); }
+    return zeit(t.start) + ' – ' + zeit(t.ende);
+  }
+  function istGeburtstag(t) { return /geburtstag/i.test(t.titel); }
+
+  // ---------------------------------------------------------------------------
+  // Kopf und Navigation
+  // ---------------------------------------------------------------------------
+
+  function uhrStellen() {
+    const jetzt = new Date();
+    $('uhr').textContent = zeit(jetzt);
+    $('heuteDatum').textContent = langDatum(jetzt);
+    if (zustand.folgtHeute && !gleicherTag(zustand.datum, jetzt)) {
+      zustand.datum = tagBeginn(jetzt);
+      if (zustand.bereit && $('ebene').hidden) { zeichnen(); }
+    }
+  }
+
+  function segmenteMarkieren() {
+    const knoepfe = $('segmente').querySelectorAll('button');
+    for (let i = 0; i < knoepfe.length; i++) {
+      knoepfe[i].className = knoepfe[i].getAttribute('data-ansicht') === zustand.ansicht ? 'aktiv' : '';
+    }
+  }
+
+  function blaettern(richtung) {
+    const d = zustand.datum;
+    if (zustand.ansicht === 'tag') { zustand.datum = plusTage(d, richtung); }
+    else if (zustand.ansicht === 'woche') { zustand.datum = plusTage(d, 7 * richtung); }
+    else { zustand.datum = new Date(d.getFullYear(), d.getMonth() + richtung, 1); }
+    zustand.folgtHeute = false;
+    zeichnen();
+  }
+
+  function zuTag(d) {
+    zustand.ansicht = 'tag';
+    zustand.datum = tagBeginn(d);
+    zustand.folgtHeute = gleicherTag(d, new Date());
+    zeichnen();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Ansichten
+  // ---------------------------------------------------------------------------
+
+  function zeichnen() {
+    segmenteMarkieren();
+    const nr = ++zustand.zeichenNr;
+    const ziel = $('inhalt');
+    let arbeit;
+    if (zustand.ansicht === 'woche') { arbeit = wocheBauen(); }
+    else if (zustand.ansicht === 'monat') { arbeit = monatBauen(); }
+    else { arbeit = tagBauen(); }
+    if (!ziel.firstChild || ziel.firstChild.className === 'laden') {
+      leeren(ziel);
+      ziel.appendChild(h('p', { class: 'laden', text: 'Lade Termine …' }));
+    }
+    arbeit.then((knoten) => {
+      if (nr !== zustand.zeichenNr) { return; }
+      leeren(ziel);
+      ziel.appendChild(knoten);
+    }).catch((e) => {
+      if (nr !== zustand.zeichenNr) { return; }
+      fehlerZeigen(e);
+    });
+  }
+
+  function fehlerZeigen(e) {
+    const ziel = $('inhalt');
+    leeren(ziel);
+    if (/Schlüssel/.test(e.message)) {
+      schluesselFormular('Das Geheimwort stimmt nicht.');
+      return;
+    }
+    ziel.appendChild(h('div', null,
+      h('p', { class: 'fehlertext', text: e.message }),
+      h('button', { type: 'button', class: 'knopf', onclick: () => { zustand.cache = {}; zeichnen(); } }, 'Nochmal versuchen')
+    ));
+  }
+
+  function eintragZeile(t, tag, ohneZeit) {
+    return h('div', { class: 'eintrag' },
+      h('div', { class: 'farbe', style: 'background:' + (t.farbe || zustand.kalenderFarbe) }),
+      ohneZeit ? h('div', { style: 'width:18px' }) : h('div', { class: 'zeit', text: zeitSpanne(t, tag) }),
+      h('div', { class: 'was' }, t.titel || '(ohne Titel)', t.ort ? h('span', { class: 'ort', text: t.ort }) : null)
+    );
+  }
+
+  function tagesListe(liste, tag, leerText) {
+    const termine = termineAmTag(liste, tag);
+    const geburtstage = termine.filter(istGeburtstag);
+    const ganztags = termine.filter((t) => !istGeburtstag(t) && zeitSpanne(t, tag) === 'ganztägig');
+    const mitZeit = termine.filter((t) => !istGeburtstag(t) && zeitSpanne(t, tag) !== 'ganztägig');
+    const teile = [];
+    if (!termine.length) { teile.push(h('p', { class: 'leer', text: leerText })); }
+    if (geburtstage.length) {
+      teile.push(h('div', { class: 'unterueberschrift', text: 'Geburtstage' }));
+      teile.push(geburtstage.map((t) => eintragZeile(t, tag, zeitSpanne(t, tag) === 'ganztägig')));
+    }
+    if (ganztags.length) {
+      teile.push(h('div', { class: 'unterueberschrift', text: 'Ganztägig' }));
+      teile.push(ganztags.map((t) => eintragZeile(t, tag, true)));
+    }
+    if (mitZeit.length) {
+      teile.push(h('div', { class: 'unterueberschrift', text: 'Termine' }));
+      teile.push(mitZeit.map((t) => eintragZeile(t, tag)));
+    }
+    return teile;
+  }
+
+  function tagBauen() {
+    const tag = zustand.datum;
+    const morgen = plusTage(tag, 1);
+    return termineLaden(tag, plusTage(tag, 2)).then((liste) => {
+      const istHeute = gleicherTag(tag, new Date());
+      const titel = istHeute ? 'Heute' : (gleicherTag(tag, plusTage(new Date(), 1)) ? 'Morgen, ' : '') + langDatum(tag);
+      return h('div', null,
+        h('div', { class: 'ueberschrift', text: titel }),
+        tagesListe(liste, tag, istHeute ? 'Heute stehen keine Termine an.' : 'Keine Termine.'),
+        h('div', { class: 'klein' },
+          h('div', { class: 'ueberschrift', style: 'margin-top:40px', text: (istHeute ? 'Morgen, ' : '') + langDatum(morgen) }),
+          tagesListe(liste, morgen, 'Keine Termine.')
+        )
+      );
+    });
+  }
+
+  function wocheBauen() {
+    const beginn = wochenBeginn(zustand.datum);
+    const ende = plusTage(beginn, 6);
+    return termineLaden(beginn, plusTage(beginn, 7)).then((liste) => {
+      const heute = new Date();
+      const spalten = [];
+      for (let i = 0; i < 7; i++) {
+        const tag = plusTage(beginn, i);
+        const termine = termineAmTag(liste, tag);
+        spalten.push(h('div', { class: 'spalte' + (gleicherTag(tag, heute) ? ' heute-spalte' : '') },
+          h('button', { type: 'button', class: 'kopfzeile', onclick: () => zuTag(tag) },
+            h('div', { class: 'wt', text: WT_LANG[tag.getDay()] }),
+            h('span', { class: 'nr', text: String(tag.getDate()) })
+          ),
+          termine.length ? termine.map((t) => h('div', {
+            class: 'chip',
+            style: 'background:' + toenung(t.farbe, 0.16) + ';border-left-color:' + (t.farbe || zustand.kalenderFarbe)
+          }, h('span', { class: 'z', text: zeitSpanne(t, tag) }), t.titel || '(ohne Titel)')) : null
+        ));
       }
+      const titel = 'KW ' + kw(beginn) + ' · ' + beginn.getDate() + '. ' + MONATE[beginn.getMonth()] +
+        ' – ' + ende.getDate() + '. ' + MONATE[ende.getMonth()] + ' ' + ende.getFullYear();
+      return h('div', null, h('div', { class: 'ueberschrift', text: titel }), h('div', { class: 'woche' }, spalten));
+    });
+  }
+
+  function monatBauen() {
+    const d = zustand.datum;
+    const erster = new Date(d.getFullYear(), d.getMonth(), 1);
+    const start = wochenBeginn(erster);
+    return termineLaden(start, plusTage(start, 42)).then((liste) => {
+      const heute = new Date();
+      const zellen = WT_MO.map((w) => h('div', { class: 'wtk', text: w }));
+      for (let i = 0; i < 42; i++) {
+        const tag = plusTage(start, i);
+        const termine = termineAmTag(liste, tag).filter((t) => t.ganztags || gleicherTag(t.start, tag));
+        const fremd = tag.getMonth() !== d.getMonth();
+        const sichtbar = termine.slice(0, 3);
+        zellen.push(h('div', {
+          role: 'button',
+          class: 'zelle' + (fremd ? ' fremd' : '') + (gleicherTag(tag, heute) ? ' heute' : ''),
+          onclick: () => zuTag(tag)
+        },
+          h('span', { class: 'nr', text: String(tag.getDate()) }),
+          sichtbar.map((t) => h('span', {
+            class: 'chip',
+            style: 'background:' + toenung(t.farbe, 0.16) + ';border-left-color:' + (t.farbe || zustand.kalenderFarbe)
+          }, t.titel || '(ohne Titel)')),
+          termine.length > 3 ? h('span', { class: 'mehr', text: '+' + (termine.length - 3) + ' weitere' }) : null
+        ));
+      }
+      return h('div', null,
+        h('div', { class: 'ueberschrift', text: MONATE[d.getMonth()] + ' ' + d.getFullYear() }),
+        h('div', { class: 'monat' }, zellen)
+      );
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Ebenen (Vollbild-Bereiche über der Ansicht)
+  // ---------------------------------------------------------------------------
+
+  function ebeneZeigen(inhalt, fuss) {
+    const e = $('ebene');
+    leeren(e);
+    e.appendChild(h('div', { class: 'ebene-innen' }, inhalt));
+    if (fuss) { e.appendChild(fuss); }
+    e.hidden = false;
+  }
+  function ebeneSchliessen() {
+    const e = $('ebene');
+    e.hidden = true;
+    leeren(e);
+    zeichnen();
+  }
+  function ebeneKopf(titel, schliessenText) {
+    return h('div', { class: 'ebene-kopf' },
+      h('h1', { text: titel }),
+      h('button', { type: 'button', class: 'knopf', onclick: ebeneSchliessen }, schliessenText || 'Schließen')
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Dienste eintragen
+  // ---------------------------------------------------------------------------
+
+  const dienst = { monat: null, vorlageId: null, auswahl: {}, vorhandene: [] };
+
+  function diensteOeffnen() {
+    const heute = new Date();
+    dienst.monat = new Date(heute.getFullYear(), heute.getMonth(), 1);
+    dienst.auswahl = {};
+    if (!zustand.vorlagen.some((v) => v.id === dienst.vorlageId)) {
+      dienst.vorlageId = zustand.vorlagen.length ? zustand.vorlagen[0].id : null;
+    }
+    diensteZeigen();
+  }
+
+  function vorlageNach(id) {
+    for (let i = 0; i < zustand.vorlagen.length; i++) { if (zustand.vorlagen[i].id === id) { return zustand.vorlagen[i]; } }
+    return null;
+  }
+
+  function auswahlAnzahl() { return Object.keys(dienst.auswahl).length; }
+
+  function diensteZeigen() {
+    if (!zustand.vorlagen.length) {
+      ebeneZeigen([
+        ebeneKopf('Dienste eintragen'),
+        h('p', { class: 'hinweis', text: 'Es gibt noch keine Vorlagen.' }),
+        h('div', { class: 'knopfreihe' }, h('button', { type: 'button', class: 'knopf primaer', onclick: () => vorlagenOeffnen() }, 'Vorlage anlegen'))
+      ]);
+      return;
+    }
+    const start = wochenBeginn(dienst.monat);
+    ebeneZeigen([
+      ebeneKopf('Dienste eintragen', 'Abbrechen'),
+      h('p', { class: 'hinweis', text: 'Dienst wählen, dann die Tage antippen. Du kannst mehrere Dienste nacheinander wählen.' }),
+      h('div', { class: 'vorlagen-wahl' }, zustand.vorlagen.map((v) => h('button', {
+        type: 'button',
+        class: 'vorlage-knopf' + (v.id === dienst.vorlageId ? ' aktiv' : ''),
+        onclick: () => { dienst.vorlageId = v.id; diensteZeigen(); }
+      },
+        h('span', { class: 'punkt', style: 'background:' + vorlagenFarbe(v) }),
+        h('span', null,
+          h('span', { class: 'k', text: v.titel }),
+          h('span', { class: 'n', text: (v.name ? v.name + ' · ' : '') + v.beginn + '–' + v.ende })
+        )
+      ))),
+      h('div', { class: 'monatsleiste' },
+        h('button', { type: 'button', class: 'knopf pfeil', 'aria-label': 'Voriger Monat', onclick: () => dienstMonat(-1) }, '‹'),
+        h('div', { class: 'name', text: MONATE[dienst.monat.getMonth()] + ' ' + dienst.monat.getFullYear() }),
+        h('button', { type: 'button', class: 'knopf pfeil', 'aria-label': 'Nächster Monat', onclick: () => dienstMonat(1) }, '›')
+      ),
+      h('div', { id: 'auswahlRaster' }, h('p', { class: 'laden', text: 'Lade Kalender …' }))
+    ], diensteFuss());
+
+    termineLaden(start, plusTage(start, 42)).then((liste) => {
+      dienst.vorhandene = liste;
+      const raster = $('auswahlRaster');
+      if (!raster) { return; }
+      leeren(raster);
+      raster.appendChild(auswahlRaster(start));
+    }).catch((e) => {
+      const raster = $('auswahlRaster');
+      if (raster) { leeren(raster); raster.appendChild(h('p', { class: 'fehlertext', text: e.message })); }
+    });
+  }
+
+  function dienstMonat(richtung) {
+    dienst.monat = new Date(dienst.monat.getFullYear(), dienst.monat.getMonth() + richtung, 1);
+    diensteZeigen();
+  }
+
+  function dienstTitelMenge() {
+    const menge = {};
+    zustand.vorlagen.forEach((v) => { menge[v.titel] = true; });
+    return menge;
+  }
+
+  function auswahlRaster(start) {
+    const heute = tagBeginn(new Date());
+    const titel = dienstTitelMenge();
+    const zellen = WT_MO.map((w) => h('div', { class: 'wtk', text: w }));
+    for (let i = 0; i < 42; i++) {
+      const tag = plusTage(start, i);
+      const schl = ymd(tag);
+      const gewaehlt = vorlageNach(dienst.auswahl[schl]);
+      const da = termineAmTag(dienst.vorhandene, tag)
+        .filter((t) => titel[t.titel] && gleicherTag(t.start, tag))
+        .map((t) => t.titel);
+      zellen.push(h('div', {
+        role: 'button',
+        class: 'tag' + (tag.getMonth() !== dienst.monat.getMonth() ? ' fremd' : '') + (tag < heute ? ' vergangen' : ''),
+        onclick: () => tagAntippen(schl)
+      },
+        h('span', { class: 'nr', text: String(tag.getDate()) }),
+        da.length ? h('span', { class: 'da', text: 'schon: ' + da.join(', ') }) : null,
+        gewaehlt ? h('span', { class: 'neu', style: 'background:' + toenung(vorlagenFarbe(gewaehlt), 0.45), text: gewaehlt.titel }) : null
+      ));
+    }
+    return h('div', { class: 'auswahl' }, zellen);
+  }
+
+  function tagAntippen(schl) {
+    if (dienst.auswahl[schl] === dienst.vorlageId) { delete dienst.auswahl[schl]; }
+    else { dienst.auswahl[schl] = dienst.vorlageId; }
+    const start = wochenBeginn(dienst.monat);
+    const raster = $('auswahlRaster');
+    if (raster) { leeren(raster); raster.appendChild(auswahlRaster(start)); }
+    const e = $('ebene');
+    const alterFuss = e.querySelector('.fuss');
+    if (alterFuss) { e.replaceChild(diensteFuss(), alterFuss); }
+  }
+
+  function diensteFuss() {
+    const n = auswahlAnzahl();
+    return h('div', { class: 'fuss' },
+      h('div', { class: 'text', text: n === 1 ? '1 Dienst ausgewählt' : n + ' Dienste ausgewählt' }),
+      n ? h('button', { type: 'button', class: 'knopf', onclick: () => { dienst.auswahl = {}; diensteZeigen(); } }, 'Auswahl leeren') : null,
+      h('button', { type: 'button', class: 'knopf primaer', disabled: n ? null : true, onclick: vorschauZeigen }, 'Prüfen')
+    );
+  }
+
+  function geplanteEintraege() {
+    return Object.keys(dienst.auswahl).sort().map((schl) => {
+      const v = vorlageNach(dienst.auswahl[schl]);
+      const t = schl.split('-');
+      const tag = new Date(+t[0], +t[1] - 1, +t[2]);
+      const b = v.beginn.split(':');
+      const e = v.ende.split(':');
+      const start = new Date(+t[0], +t[1] - 1, +t[2], +b[0], +b[1]);
+      let ende = new Date(+t[0], +t[1] - 1, +t[2], +e[0], +e[1]);
+      if (ende <= start) { ende = new Date(+t[0], +t[1] - 1, +t[2] + 1, +e[0], +e[1]); }
+      const doppelt = dienst.vorhandene.some((x) => x.titel === v.titel && x.start.getTime() === start.getTime());
+      return { schl: schl, tag: tag, v: v, start: start, ende: ende, doppelt: doppelt };
+    });
+  }
+
+  function vorschauZeigen() {
+    const liste = geplanteEintraege();
+    const neu = liste.filter((x) => !x.doppelt).length;
+    ebeneZeigen([
+      ebeneKopf('Prüfen', 'Abbrechen'),
+      h('p', { class: 'hinweis', text: 'Diese Dienste kommen in den Kalender „Familie“.' }),
+      h('div', { class: 'liste-vorschau', style: 'margin-top:18px' }, liste.map((x) => h('div', { class: 'zeile' + (x.doppelt ? ' doppelt' : '') },
+        h('span', { class: 'd', text: kurzDatum(x.tag) }),
+        h('span', { class: 't', text: x.v.titel }),
+        h('span', { class: 'z', text: zeit(x.start) + ' – ' + zeit(x.ende) + (gleicherTag(x.start, x.ende) ? '' : ' (' + WT_KURZ[x.ende.getDay()] + ')') }),
+        x.doppelt ? h('span', { class: 'warn', text: 'schon eingetragen, wird übersprungen' }) : null
+      )))
+    ], h('div', { class: 'fuss' },
+      h('button', { type: 'button', class: 'knopf', onclick: diensteZeigen }, 'Zurück'),
+      h('div', { class: 'text' }),
+      h('button', { type: 'button', class: 'knopf primaer', disabled: neu ? null : true, onclick: (ev) => eintragen(ev.currentTarget) },
+        neu === 1 ? '1 Dienst eintragen' : neu + ' Dienste eintragen')
+    ));
+  }
+
+  function eintragen(knopf) {
+    knopf.disabled = true;
+    knopf.textContent = 'Trage ein …';
+    const daten = geplanteEintraege().map((x) => x.v.id + ':' + x.schl.replace(/-/g, '')).join(',');
+    api({ aktion: 'eintragen', daten: daten }).then((d) => {
+      zustand.cache = {};
+      dienst.auswahl = {};
+      ergebnisZeigen(d);
+    }).catch((e) => {
+      knopf.disabled = false;
+      knopf.textContent = 'Nochmal versuchen';
+      meldung('Fehler: ' + e.message, 8000);
+    });
+  }
+
+  function ergebnisZeigen(d) {
+    const zeilen = [h('div', { class: 'ergebnis', text: d.eingetragen === 1 ? '1 Dienst eingetragen.' : d.eingetragen + ' Dienste eingetragen.' })];
+    if (d.uebersprungen && d.uebersprungen.length) {
+      zeilen.push(h('p', { class: 'hinweis', text: d.uebersprungen.length + ' übersprungen, weil schon eingetragen.' }));
+    }
+    const fuss = h('div', { class: 'fuss' },
+      d.stapel ? h('button', { type: 'button', class: 'knopf', onclick: (ev) => rueckgaengig(d.stapel, ev.currentTarget) }, 'Rückgängig') : null,
+      h('div', { class: 'text' }),
+      h('button', { type: 'button', class: 'knopf primaer', onclick: ebeneSchliessen }, 'Fertig')
+    );
+    ebeneZeigen([ebeneKopf('Dienste eintragen'), zeilen], fuss);
+  }
+
+  function rueckgaengig(stapel, knopf) {
+    knopf.disabled = true;
+    knopf.textContent = 'Lösche …';
+    api({ aktion: 'rueckgaengig', stapel: stapel }).then((d) => {
+      zustand.cache = {};
+      ebeneZeigen([
+        ebeneKopf('Dienste eintragen'),
+        h('div', { class: 'ergebnis', text: 'Rückgängig gemacht.' }),
+        h('p', { class: 'hinweis', text: d.geloescht + ' Einträge wurden wieder gelöscht.' })
+      ], h('div', { class: 'fuss' }, h('div', { class: 'text' }), h('button', { type: 'button', class: 'knopf primaer', onclick: ebeneSchliessen }, 'Fertig')));
+    }).catch((e) => {
+      knopf.disabled = false;
+      knopf.textContent = 'Rückgängig';
+      meldung('Fehler: ' + e.message, 8000);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Vorlagen
+  // ---------------------------------------------------------------------------
+
+  function erinnerungText(liste) {
+    if (!liste || !liste.length) { return 'keine Erinnerung'; }
+    return liste.map((m) => {
+      for (let i = 0; i < ERINNERUNGEN.length; i++) { if (ERINNERUNGEN[i].min === m) { return ERINNERUNGEN[i].text; } }
+      return m + ' Min. vorher';
+    }).join(', ');
+  }
+
+  function vorlagenOeffnen() {
+    ebeneZeigen([
+      ebeneKopf('Vorlagen'),
+      h('p', { class: 'hinweis', text: 'Eine Vorlage ist eine gespeicherte Terminart. Beim Eintragen tippst du nur noch Vorlage und Tage an.' }),
+      h('div', { class: 'vorlagen-liste', style: 'margin-top:20px' }, zustand.vorlagen.map((v) => h('button', {
+        type: 'button', class: 'zeile', onclick: () => vorlageBearbeiten(v)
+      },
+        h('span', { class: 'punkt', style: 'background:' + vorlagenFarbe(v) }),
+        h('span', { class: 'k', text: v.titel }),
+        h('span', { class: 'rest', text: [v.name, v.beginn + '–' + v.ende, v.person ? 'für ' + v.person : '', erinnerungText(v.erinnerungen)].filter(Boolean).join(' · ') })
+      ))),
+      h('div', { class: 'knopfreihe' },
+        h('button', { type: 'button', class: 'knopf primaer', onclick: () => vorlageBearbeiten(null) }, 'Neue Vorlage'))
+    ]);
+  }
+
+  function vorlageBearbeiten(alt) {
+    const v = alt ? JSON.parse(JSON.stringify(alt)) : {
+      id: '', titel: '', name: '', person: '', beginn: '08:00', ende: '16:00', farbe: '', erinnerungen: [1440, 60]
+    };
+    let loeschenBestaetigen = false;
+
+    function feld(label, input) { return h('div', { class: 'feld' }, h('label', { text: label }), input); }
+    const titel = h('input', { type: 'text', value: v.titel, placeholder: 'z. B. N' });
+    const name = h('input', { type: 'text', value: v.name, placeholder: 'z. B. Nachtdienst' });
+    const person = h('input', { type: 'text', value: v.person, placeholder: 'z. B. Eike' });
+    const beginn = h('input', { type: 'time', value: v.beginn });
+    const ende = h('input', { type: 'time', value: v.ende });
+    const folgetag = h('p', { class: 'hinweis' });
+    const farbname = h('span', { class: 'farbname' });
+    const farbwahl = h('div', { class: 'farbwahl' });
+    const schalter = h('div', { class: 'schalter' });
+
+    function folgetagPruefen() {
+      folgetag.textContent = (beginn.value && ende.value && ende.value <= beginn.value) ? 'Endet am Folgetag.' : '';
+    }
+    beginn.addEventListener('change', folgetagPruefen);
+    ende.addEventListener('change', folgetagPruefen);
+    folgetagPruefen();
+
+    function farbenZeichnen() {
+      leeren(farbwahl);
+      ['', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'].forEach((f) => {
+        farbwahl.appendChild(h('button', {
+          type: 'button',
+          class: v.farbe === f ? 'aktiv' : '',
+          title: FARBNAMEN[f],
+          'aria-label': FARBNAMEN[f],
+          style: 'background:' + (f ? zustand.farben[f] : zustand.kalenderFarbe),
+          onclick: () => { v.farbe = f; farbenZeichnen(); }
+        }));
+      });
+      farbname.textContent = 'Gewählt: ' + FARBNAMEN[v.farbe || ''];
+    }
+    function schalterZeichnen() {
+      leeren(schalter);
+      ERINNERUNGEN.forEach((er) => {
+        const an = v.erinnerungen.indexOf(er.min) >= 0;
+        schalter.appendChild(h('button', {
+          type: 'button',
+          class: an ? 'aktiv' : '',
+          onclick: () => {
+            if (an) { v.erinnerungen = v.erinnerungen.filter((m) => m !== er.min); }
+            else { v.erinnerungen.push(er.min); }
+            schalterZeichnen();
+          }
+        }, er.text));
+      });
+    }
+    farbenZeichnen();
+    schalterZeichnen();
+
+    function speichern(knopf) {
+      v.titel = titel.value.trim();
+      v.name = name.value.trim();
+      v.person = person.value.trim();
+      v.beginn = beginn.value;
+      v.ende = ende.value;
+      if (!v.titel) { meldung('Bitte einen Titel angeben.'); return; }
+      if (!v.beginn || !v.ende) { meldung('Bitte Beginn und Ende angeben.'); return; }
+      knopf.disabled = true;
+      knopf.textContent = 'Speichere …';
+      api({ aktion: 'vorlageSpeichern', daten: JSON.stringify(v) }).then((d) => {
+        zustand.vorlagen = d.vorlagen;
+        meldung('Vorlage gespeichert.');
+        vorlagenOeffnen();
+      }).catch((e) => {
+        knopf.disabled = false;
+        knopf.textContent = 'Speichern';
+        meldung('Fehler: ' + e.message, 8000);
+      });
+    }
+
+    function loeschen(knopf) {
+      if (!loeschenBestaetigen) {
+        loeschenBestaetigen = true;
+        knopf.textContent = 'Wirklich löschen?';
+        return;
+      }
+      knopf.disabled = true;
+      api({ aktion: 'vorlageLoeschen', id: v.id }).then((d) => {
+        zustand.vorlagen = d.vorlagen;
+        meldung('Vorlage gelöscht. Eingetragene Termine bleiben erhalten.');
+        vorlagenOeffnen();
+      }).catch((e) => {
+        knopf.disabled = false;
+        meldung('Fehler: ' + e.message, 8000);
+      });
+    }
+
+    ebeneZeigen([
+      h('div', { class: 'ebene-kopf' },
+        h('h1', { text: alt ? 'Vorlage bearbeiten' : 'Neue Vorlage' }),
+        h('button', { type: 'button', class: 'knopf', onclick: vorlagenOeffnen }, 'Zurück')
+      ),
+      h('div', { class: 'formular' },
+        feld('Titel im Kalender', titel),
+        feld('Bezeichnung', name),
+        feld('Für wen', person),
+        h('div', { class: 'zwei' }, feld('Beginn', beginn), feld('Ende', ende)),
+        folgetag,
+        h('div', { class: 'feld' }, h('span', { class: 'label', text: 'Farbe' }), farbwahl, farbname),
+        h('div', { class: 'feld' }, h('span', { class: 'label', text: 'Erinnerungen' }), schalter,
+          h('p', { class: 'hinweis', text: 'Google schickt diese Erinnerungen an das Konto, mit dem die App eingerichtet wurde.' })),
+        h('div', { class: 'knopfreihe' },
+          h('button', { type: 'button', class: 'knopf primaer', onclick: (ev) => speichern(ev.currentTarget) }, 'Speichern'),
+          alt ? h('button', { type: 'button', class: 'knopf gefahr', onclick: (ev) => loeschen(ev.currentTarget) }, 'Löschen') : null
+        )
+      )
+    ]);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Geheimwort
+  // ---------------------------------------------------------------------------
+
+  function schluesselHolen() {
+    const m = /[#&]key=([^&]+)/.exec(location.hash);
+    let key = m ? decodeURIComponent(m[1]) : null;
+    try {
+      if (key) { localStorage.setItem('fg_key', key); }
+      else { key = localStorage.getItem('fg_key'); }
     } catch (e) { /* Speicher nicht verfügbar */ }
     return key;
   }
 
-  // ---------- Anzeige ----------
-  function fehlerZeigen(text, zusatz) {
-    var ziel = el('termine');
-    while (ziel.firstChild) { ziel.removeChild(ziel.firstChild); }
-    ziel.appendChild(knoten('p', 'fehler', text));
-    if (zusatz) { ziel.appendChild(knoten('p', 'leer', zusatz)); }
+  function schluesselFormular(fehler) {
+    const ziel = $('inhalt');
+    leeren(ziel);
+    const eingabe = h('input', { type: 'text', autocapitalize: 'off', autocorrect: 'off', placeholder: 'Geheimwort' });
+    ziel.appendChild(h('div', { class: 'schluessel' },
+      h('div', { class: 'ueberschrift', style: 'margin-top:0', text: 'Geheimwort eingeben' }),
+      fehler ? h('p', { class: 'fehlertext', style: 'margin-top:0', text: fehler }) : null,
+      h('p', { class: 'hinweis', text: 'Das Geheimwort steht in Google Apps Script in der Datei „Einstellungen.gs“. Es wird nur einmal auf diesem Gerät gespeichert.' }),
+      h('div', { class: 'feld' }, eingabe),
+      h('div', { class: 'knopfreihe' }, h('button', {
+        type: 'button', class: 'knopf primaer', onclick: () => {
+          const wert = eingabe.value.trim();
+          if (!wert) { return; }
+          try { localStorage.setItem('fg_key', wert); } catch (e) { /* egal */ }
+          zustand.key = wert;
+          starten();
+        }
+      }, 'Speichern'))
+    ));
   }
 
-  function termineZeigen(termine) {
-    var heute = tagBeginn(new Date());
-    var tage = [];
-    var i;
-    for (i = 0; i < TAGE; i++) {
-      tage.push({ datum: new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() + i), liste: [] });
-    }
+  // ---------------------------------------------------------------------------
+  // Start
+  // ---------------------------------------------------------------------------
 
-    for (i = 0; i < termine.length; i++) {
-      var t = termine[i];
-      var start = new Date(t.start);
-      var ende = new Date(t.ende);
-      var tagIndex = Math.round((tagBeginn(start) - heute) / 86400000);
-      if (tagIndex < 0) { tagIndex = 0; }
-      if (tagIndex >= TAGE) { continue; }
-      tage[tagIndex].liste.push({ titel: t.titel, start: start, ende: ende, ganztags: t.ganztags });
-    }
-
-    var ziel = el('termine');
-    while (ziel.firstChild) { ziel.removeChild(ziel.firstChild); }
-
-    for (i = 0; i < tage.length; i++) {
-      var tag = tage[i];
-      tag.liste.sort(function (a, b) {
-        if (a.ganztags !== b.ganztags) { return a.ganztags ? -1 : 1; }
-        return a.start - b.start;
-      });
-
-      var bereich = knoten('section', 'tag');
-      var name = i === 0 ? 'Heute' : (i === 1 ? 'Morgen' : WOCHENTAGE[tag.datum.getDay()]);
-      bereich.appendChild(knoten('h2', '', name + ', ' + tag.datum.getDate() + '. ' + MONATE[tag.datum.getMonth()]));
-
-      if (tag.liste.length === 0) {
-        bereich.appendChild(knoten('p', 'leer', 'Keine Termine'));
-      }
-      for (var j = 0; j < tag.liste.length; j++) {
-        var e = tag.liste[j];
-        var zeile = knoten('div', 'termin');
-        var zeit = e.ganztags ? 'ganztägig' : zeitText(e.start) + ' – ' + zeitText(e.ende);
-        zeile.appendChild(knoten('div', 'zeit', zeit));
-        zeile.appendChild(knoten('div', 'titel', e.titel || '(ohne Titel)'));
-        bereich.appendChild(zeile);
-      }
-      ziel.appendChild(bereich);
-    }
+  function aktualisieren() {
+    if (!zustand.bereit) { return; }
+    zustand.cache = {};
+    if ($('ebene').hidden) { zeichnen(); }
   }
 
-  // ---------- Daten laden ----------
-  function laden() {
-    el('datum').textContent = datumText(new Date());
-
-    if (API_URL.indexOf('https://') !== 0) {
-      fehlerZeigen('Die Adresse der Web-App fehlt noch.', 'In index.html bei API_URL die Web-App-URL einfügen.');
-      return;
-    }
-    var key = schluesselHolen();
-    if (!key) {
-      fehlerZeigen('Der Schlüssel fehlt.', 'Seite einmal mit #key=DEIN-GEHEIMWORT am Ende der Adresse öffnen.');
-      return;
-    }
-
-    var xhr = new XMLHttpRequest();
-    var url = API_URL + '?key=' + encodeURIComponent(key) + '&tage=' + TAGE + '&t=' + Date.now();
-    xhr.open('GET', url, true);
-    xhr.timeout = 20000;
-    xhr.onload = function () {
-      var daten;
-      try { daten = JSON.parse(xhr.responseText); } catch (e) { daten = null; }
-      if (!daten) {
-        verbindung(false, 'Antwort ist kein JSON (Status ' + xhr.status + ')');
-        fehlerZeigen('Die Antwort von Google war unerwartet.', 'Status ' + xhr.status);
-        return;
-      }
-      if (!daten.ok) {
-        verbindung(true);
-        fehlerZeigen(daten.fehler || 'Unbekannter Fehler',
-          daten.kalender ? 'Gefundene Kalender: ' + daten.kalender.join(', ') : '');
-        return;
-      }
-      verbindung(true);
-      ergebnisse.push({ name: 'Kalender gefunden: ' + daten.kalender + ' (' + daten.termine.length + ' Termine)', ok: true });
-      checksAnzeigen();
-      termineZeigen(daten.termine);
-    };
-    xhr.onerror = function () {
-      verbindung(false, 'keine Verbindung oder blockiert');
-      fehlerZeigen('Keine Verbindung zu Google.', 'Vielleicht ein Zertifikats- oder Sicherheitsproblem im alten Safari.');
-    };
-    xhr.ontimeout = function () {
-      verbindung(false, 'Zeitüberschreitung');
-      fehlerZeigen('Google hat nicht rechtzeitig geantwortet.', '');
-    };
-    xhr.send();
+  function starten() {
+    if (!zustand.key) { schluesselFormular(); return; }
+    api({ aktion: 'start' }).then((d) => {
+      zustand.farben = d.farben || {};
+      zustand.kalenderFarbe = d.kalenderFarbe || zustand.kalenderFarbe;
+      zustand.vorlagen = d.vorlagen || [];
+      zustand.bereit = true;
+      zeichnen();
+    }).catch(fehlerZeigen);
   }
 
-  function verbindung(ok, grund) {
-    var name = 'Verbindung zu Google Apps Script' + (grund ? ' (' + grund + ')' : '');
-    for (var i = ergebnisse.length - 1; i >= 0; i--) {
-      if (ergebnisse[i].name.indexOf('Verbindung zu Google') === 0 || ergebnisse[i].name.indexOf('Kalender gefunden') === 0) {
-        ergebnisse.splice(i, 1);
-      }
-    }
-    ergebnisse.push({ name: name, ok: ok });
-    checksAnzeigen();
-  }
+  $('segmente').addEventListener('click', (ev) => {
+    const knopf = ev.target.closest('button');
+    if (!knopf) { return; }
+    zustand.ansicht = knopf.getAttribute('data-ansicht');
+    zeichnen();
+  });
+  $('zurueck').addEventListener('click', () => blaettern(-1));
+  $('weiter').addEventListener('click', () => blaettern(1));
+  $('heuteKnopf').addEventListener('click', () => {
+    zustand.datum = tagBeginn(new Date());
+    zustand.folgtHeute = true;
+    zeichnen();
+  });
+  $('diensteKnopf').addEventListener('click', () => { if (zustand.bereit) { diensteOeffnen(); } });
+  $('vorlagenKnopf').addEventListener('click', () => { if (zustand.bereit) { vorlagenOeffnen(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { aktualisieren(); } });
 
-  technikPruefen();
-  checksAnzeigen();
-  laden();
-  // Alle 5 Minuten neu laden
-  setInterval(laden, 5 * 60 * 1000);
+  zustand.key = schluesselHolen();
+  uhrStellen();
+  setInterval(uhrStellen, 20000);
+  setInterval(aktualisieren, AKTUALISIEREN_MS);
+  starten();
 })();
 </script>
 </body>
