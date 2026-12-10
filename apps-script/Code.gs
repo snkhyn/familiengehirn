@@ -1,9 +1,9 @@
 // Familiengehirn – Schnittstelle zum Google-Kalender "Familie"
-// Version 1: Termine lesen, Vorlagen verwalten, Dienste eintragen.
+// Version 1.1: Termine lesen und eintragen, Kategorien, Vorlagen, Dienste eintragen.
 // Geheimwort und Kalendername stehen in der Datei "Einstellungen.gs".
 // Diese Datei (Code.gs) kann bei Updates komplett ersetzt werden.
 
-var VERSION = '1.0';
+var VERSION = '1.1';
 
 // Googles Terminfarben (Nummer -> Farbwert wie im Google Kalender)
 var FARBEN = {
@@ -42,6 +42,9 @@ function doGet(e) {
     if (aktion === 'vorlageLoeschen') { return antwort_(vorlageLoeschen_(p.id)); }
     if (aktion === 'eintragen') { return antwort_(eintragen_(p.daten || '')); }
     if (aktion === 'rueckgaengig') { return antwort_(rueckgaengig_(p.stapel)); }
+    if (aktion === 'terminEintragen') { return antwort_(terminEintragen_(JSON.parse(p.daten || '{}'))); }
+    if (aktion === 'kategorien') { return antwort_({ ok: true, kategorien: kategorienLesen_() }); }
+    if (aktion === 'kategorienSpeichern') { return antwort_(kategorienSpeichern_(JSON.parse(p.daten || '[]'))); }
 
     return antwort_({ ok: false, fehler: 'Unbekannte Aktion: ' + aktion });
   } catch (err) {
@@ -55,6 +58,7 @@ function einrichten() {
   var info = start_();
   Logger.log('Kalender gefunden: ' + info.kalender);
   Logger.log('Vorlagen: ' + info.vorlagen.map(function (v) { return v.titel; }).join(', '));
+  Logger.log('Kategorien: ' + info.kategorien.map(function (k) { return k.name + ' (' + (k.farbe || 'Kalenderfarbe') + ')'; }).join(', '));
 }
 
 // ---------------------------------------------------------------------------
@@ -69,7 +73,8 @@ function start_() {
     kalender: k.getName(),
     kalenderFarbe: k.getColor(),
     farben: FARBEN,
-    vorlagen: vorlagenLesen_()
+    vorlagen: vorlagenLesen_(),
+    kategorien: kategorienLesen_()
   };
 }
 
@@ -102,7 +107,20 @@ function termine_(von, bis) {
 function vorlagenLesen_() {
   var props = PropertiesService.getScriptProperties();
   var roh = props.getProperty('vorlagen');
-  if (roh) { return JSON.parse(roh); }
+  if (roh) {
+    var vorhanden = JSON.parse(roh);
+    if (!props.getProperty('migration11')) {
+      vorhanden.forEach(function (v) {
+        v.erinnerungen = (v.erinnerungen || []).map(function (m) {
+          return m === 1440 ? 'v9' : (m === 10080 ? 'w9' : m);
+        });
+      });
+      props.setProperty('vorlagen', JSON.stringify(vorhanden));
+      props.setProperty('migration11', '1');
+    }
+    return vorhanden;
+  }
+  props.setProperty('migration11', '1');
   var liste = standardVorlagen_();
   props.setProperty('vorlagen', JSON.stringify(liste));
   return liste;
@@ -116,7 +134,7 @@ function standardVorlagen_() {
   var farbe = farbeBisherigerDienste_(['N', 'V', 'S', 'Pepe Nacht']) || '5';
   function v(id, titel, name, beginn, ende) {
     return { id: id, titel: titel, name: name, person: 'Eike', beginn: beginn, ende: ende,
-      farbe: farbe, erinnerungen: [1440, 60] };
+      farbe: farbe, erinnerungen: ['v9', 60] };
   }
   return [
     v('v', 'V', 'Frühdienst', '06:00', '14:00'),
@@ -178,9 +196,7 @@ function vorlagePruefen_(v) {
   if (!zeitGueltig_(v.beginn) || !zeitGueltig_(v.ende)) { throw new Error('Bitte Beginn und Ende als Uhrzeit angeben.'); }
   var farbe = String(v.farbe || '');
   if (farbe && !FARBEN[farbe]) { farbe = ''; }
-  var erinnerungen = (v.erinnerungen || []).map(Number).filter(function (m) {
-    return m > 0 && m <= 40320;
-  }).slice(0, 5);
+  var erinnerungen = erinnerungenPruefen_(v.erinnerungen);
   var id = String(v.id || '');
   if (!/^[a-z0-9]{1,24}$/i.test(id)) { id = 'v' + new Date().getTime().toString(36); }
   return {
@@ -238,21 +254,14 @@ function eintragen_(daten) {
       var beschreibung = MARKE + (v.person ? '\nFür: ' + v.person : '');
       var termin = k.createEvent(v.titel, start, ende, { description: beschreibung });
       if (v.farbe) { termin.setColor(v.farbe); }
-      termin.removeAllReminders();
-      (v.erinnerungen || []).forEach(function (min) { termin.addPopupReminder(min); });
+      erinnerungenSetzen_(termin, v.erinnerungen, start, false);
       ids.push(termin.getId());
     });
   } finally {
     lock.releaseLock();
   }
 
-  var stapel = '';
-  if (ids.length) {
-    stapel = 's' + new Date().getTime().toString(36);
-    PropertiesService.getScriptProperties().setProperty('stapel_' + stapel, JSON.stringify(ids));
-    stapelAufraeumen_();
-  }
-  return { ok: true, eingetragen: ids.length, uebersprungen: uebersprungen, stapel: stapel };
+  return { ok: true, eingetragen: ids.length, uebersprungen: uebersprungen, stapel: stapelSpeichern_(ids) };
 }
 
 function rueckgaengig_(stapel) {
@@ -271,6 +280,187 @@ function rueckgaengig_(stapel) {
   });
   props.deleteProperty('stapel_' + stapel);
   return { ok: true, geloescht: geloescht };
+}
+
+function stapelSpeichern_(ids) {
+  if (!ids.length) { return ''; }
+  var stapel = 's' + new Date().getTime().toString(36);
+  PropertiesService.getScriptProperties().setProperty('stapel_' + stapel, JSON.stringify(ids));
+  stapelAufraeumen_();
+  return stapel;
+}
+
+// ---------------------------------------------------------------------------
+// Einzelnen Termin eintragen
+// ---------------------------------------------------------------------------
+
+// d: { titel, datum: "JJJJ-MM-TT", ganztags, bis: "JJJJ-MM-TT", beginn: "HH:MM", ende: "HH:MM",
+//      ort, kategorie, erinnerungen: ['v9', 60, ...] }
+function terminEintragen_(d) {
+  var titel = String(d.titel || '').trim();
+  if (!titel) { throw new Error('Bitte angeben, was ansteht.'); }
+  if (titel.length > 120) { throw new Error('Der Titel ist zu lang.'); }
+  var datum = datumLesen_(d.datum);
+  if (!datum) { throw new Error('Bitte ein Datum angeben.'); }
+
+  var kat = null;
+  kategorienLesen_().forEach(function (x) { if (x.id === d.kategorie) { kat = x; } });
+  var beschreibung = MARKE + (kat ? '\nKategorie: ' + kat.name : '');
+  var optionen = { description: beschreibung };
+  var ort = String(d.ort || '').trim().slice(0, 200);
+  if (ort) { optionen.location = ort; }
+
+  var k = kalender_();
+  var termin, start;
+  if (d.ganztags) {
+    var bis = datumLesen_(d.bis) || datum;
+    if (bis < datum) { bis = datum; }
+    if (bis.getTime() - datum.getTime() > 60 * TAG_MS) { throw new Error('Zeitraum zu lang.'); }
+    start = datum;
+    termin = bis.getTime() === datum.getTime()
+      ? k.createAllDayEvent(titel, datum, optionen)
+      : k.createAllDayEvent(titel, datum, new Date(bis.getFullYear(), bis.getMonth(), bis.getDate() + 1), optionen);
+  } else {
+    if (!zeitGueltig_(d.beginn) || !zeitGueltig_(d.ende)) { throw new Error('Bitte Beginn und Ende angeben.'); }
+    var b = d.beginn.split(':'), e = d.ende.split(':');
+    start = new Date(datum.getFullYear(), datum.getMonth(), datum.getDate(), +b[0], +b[1]);
+    var ende = new Date(datum.getFullYear(), datum.getMonth(), datum.getDate(), +e[0], +e[1]);
+    if (ende <= start) { ende = new Date(datum.getFullYear(), datum.getMonth(), datum.getDate() + 1, +e[0], +e[1]); }
+    termin = k.createEvent(titel, start, ende, optionen);
+  }
+  if (kat && kat.farbe) { termin.setColor(kat.farbe); }
+  erinnerungenSetzen_(termin, erinnerungenPruefen_(d.erinnerungen), start, !!d.ganztags);
+  return { ok: true, stapel: stapelSpeichern_([termin.getId()]) };
+}
+
+// ---------------------------------------------------------------------------
+// Erinnerungen
+// 'v9' = am Vortag um 9 Uhr, 'w9' = eine Woche vorher um 9 Uhr, Zahl = Minuten vorher
+// ---------------------------------------------------------------------------
+
+function erinnerungenPruefen_(liste) {
+  return (liste || []).map(function (m) {
+    return (m === 'v9' || m === 'w9') ? m : Number(m);
+  }).filter(function (m) {
+    return m === 'v9' || m === 'w9' || (m > 0 && m <= 40320);
+  }).slice(0, 5);
+}
+
+function erinnerungenSetzen_(termin, liste, start, ganztags) {
+  termin.removeAllReminders();
+  (liste || []).forEach(function (m) {
+    var minuten;
+    if (m === 'v9' || m === 'w9') {
+      var tage = m === 'v9' ? 1 : 7;
+      var zeitpunkt = new Date(start.getFullYear(), start.getMonth(), start.getDate() - tage, 9, 0);
+      minuten = Math.round((start.getTime() - zeitpunkt.getTime()) / 60000);
+    } else {
+      if (ganztags) { return; } // "x Minuten vorher" ergibt bei ganztägigen Terminen Uhrzeiten in der Nacht
+      minuten = m;
+    }
+    if (minuten > 0 && minuten <= 40320) { termin.addPopupReminder(minuten); }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Kategorien (bestimmen die Farbe eines Termins)
+// ---------------------------------------------------------------------------
+
+var KATEGORIEN_START = [
+  { id: 'familie', name: 'Familie', farbe: '' },
+  { id: 'soenke', name: 'Sönke', farbe: '7' },
+  { id: 'bjarne', name: 'Bjarne', farbe: '2' },
+  { id: 'tammo', name: 'Tammo', farbe: '9' },
+  { id: 'meta', name: 'Meta', farbe: '4' },
+  { id: 'dienste', name: 'Dienste', farbe: '5' },
+  { id: 'kinderfeuerwehr', name: 'Kinderfeuerwehr', farbe: '6' },
+  { id: 'jugendfeuerwehr', name: 'Jugendfeuerwehr', farbe: '11' },
+  { id: 'feuerwehr', name: 'Feuerwehr', farbe: '11' },
+  { id: 'geburtstage', name: 'Geburtstage', farbe: '3' }
+];
+
+function kategorienLesen_() {
+  var props = PropertiesService.getScriptProperties();
+  var roh = props.getProperty('kategorien');
+  if (roh) { return JSON.parse(roh); }
+  var liste = kategorienErmitteln_();
+  props.setProperty('kategorien', JSON.stringify(liste));
+  return liste;
+}
+
+// Liest die Farben aus den bisherigen Terminen: Welche Farbe haben Bjarnes Termine, die Geburtstage usw.?
+function kategorienErmitteln_() {
+  var dienstTitel = {};
+  vorlagenLesen_().forEach(function (v) { dienstTitel[v.titel] = true; });
+  var regeln = [
+    { id: 'geburtstage', test: function (t) { return /geburtstag/i.test(t); } },
+    { id: 'dienste', test: function (t) { return dienstTitel[t] === true; } },
+    { id: 'kinderfeuerwehr', test: function (t) { return /kinderfeuerwehr/i.test(t); } },
+    { id: 'jugendfeuerwehr', test: function (t) { return /jugendfeuerwehr|(^|[^a-z])JF([^a-z]|$)/i.test(t); } },
+    { id: 'feuerwehr', test: function (t) { return /feuerwehr/i.test(t); } },
+    { id: 'soenke', test: function (t) { return /s(ö|oe)nke/i.test(t); } },
+    { id: 'bjarne', test: function (t) { return /bjarne/i.test(t); } },
+    { id: 'tammo', test: function (t) { return /tammo/i.test(t); } },
+    { id: 'meta', test: function (t) { return /(^|[^a-zäöüß])meta([^a-zäöüß]|$)/i.test(t); } }
+  ];
+  var zaehler = {};
+  var heute = heute_();
+  var termine = kalender_().getEvents(new Date(heute.getTime() - 120 * TAG_MS), new Date(heute.getTime() + 120 * TAG_MS));
+  termine.forEach(function (t) {
+    var farbe = t.getColor();
+    if (!farbe) { return; }
+    var titel = t.getTitle();
+    for (var i = 0; i < regeln.length; i++) {
+      if (regeln[i].test(titel)) {
+        var z = zaehler[regeln[i].id] = zaehler[regeln[i].id] || {};
+        z[farbe] = (z[farbe] || 0) + 1;
+        return;
+      }
+    }
+  });
+  return KATEGORIEN_START.map(function (k) {
+    var z = zaehler[k.id];
+    var beste = k.farbe, anzahl = 0;
+    if (z) {
+      Object.keys(z).forEach(function (f) { if (z[f] > anzahl) { anzahl = z[f]; beste = f; } });
+    }
+    return { id: k.id, name: k.name, farbe: beste };
+  });
+}
+
+function kategorienSpeichern_(liste) {
+  if (!Array.isArray(liste) || !liste.length) { throw new Error('Keine Kategorien.'); }
+  if (liste.length > 30) { throw new Error('Zu viele Kategorien.'); }
+  var gesehen = {};
+  var sauber = liste.map(function (k) {
+    var name = String(k.name || '').trim().slice(0, 40);
+    if (!name) { throw new Error('Jede Kategorie braucht einen Namen.'); }
+    var id = String(k.id || '');
+    if (!/^[a-z0-9]{1,24}$/i.test(id) || gesehen[id]) { id = 'k' + new Date().getTime().toString(36) + Object.keys(gesehen).length; }
+    gesehen[id] = true;
+    var farbe = String(k.farbe || '');
+    if (farbe && !FARBEN[farbe]) { farbe = ''; }
+    return { id: id, name: name, farbe: farbe };
+  });
+  PropertiesService.getScriptProperties().setProperty('kategorien', JSON.stringify(sauber));
+  return { ok: true, kategorien: sauber };
+}
+
+// Einmalig von Hand ausführen (optional): Stellt bei allen kommenden Terminen,
+// die das Familiengehirn eingetragen hat, die Erinnerung "1 Tag vorher" auf "am Vortag um 9 Uhr" um.
+function erinnerungenUmstellen() {
+  var heute = heute_();
+  var termine = kalender_().getEvents(heute, new Date(heute.getTime() + 400 * TAG_MS));
+  var geaendert = 0;
+  termine.forEach(function (t) {
+    if ((t.getDescription() || '').indexOf(MARKE) !== 0) { return; }
+    var alte = t.getPopupReminders();
+    if (alte.indexOf(1440) < 0) { return; }
+    var neue = alte.map(function (m) { return m === 1440 ? 'v9' : m; });
+    erinnerungenSetzen_(t, neue, t.getStartTime(), t.isAllDayEvent());
+    geaendert++;
+  });
+  Logger.log(geaendert + ' Termine umgestellt.');
 }
 
 // Behält nur die letzten 10 Rückgängig-Listen.
