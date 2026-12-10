@@ -451,11 +451,15 @@
       const n = abfallName(t.titel);
       if (raus.indexOf(n) < 0) { raus.push(n); rausFarbe.push(t.farbe); }
     });
-    const geb = termineAmTag(liste, tag).filter(istGeburtstag).map((t) => ({
-      label: /geburtstag/i.test(t.titel) ? 'Geburtstag' : 'Heute',
-      text: /geburtstag/i.test(t.titel) ? geburtstagName(t.titel) : t.titel,
-      farbe: t.farbe
-    }));
+    const geb = [];
+    termineAmTag(liste, tag).filter(istGeburtstag).forEach((t) => {
+      const g = {
+        label: /geburtstag/i.test(t.titel) ? 'Geburtstag' : 'Heute',
+        text: /geburtstag/i.test(t.titel) ? geburtstagName(t.titel) : t.titel,
+        farbe: t.farbe
+      };
+      if (!geb.some((x) => x.text === g.text)) { geb.push(g); }   // doppelte Einträge nur einmal zeigen
+    });
     return { raus: raus, rausFarbe: rausFarbe[0], geb: geb };
   }
   function stoererBauen(hw, istHeute, klein) {
@@ -510,6 +514,12 @@
     $('uhr').textContent = zeit(jetzt);
     $('wochentag').textContent = WT_LANG[jetzt.getDay()] + ',';
     $('datumRest').textContent = datumOhneTag(jetzt);
+    // Neuer Tag (auch nach dem Aufwachen aus dem Ruhezustand): sofort auf heute umschalten
+    if (zustand.bereit && zustand.letzterTag && !gleicherTag(zustand.letzterTag, jetzt)) {
+      zustand.cache = {};
+      if ($('ebene').hidden) { zuHeute(); } else { kopfStoerer(); }
+    }
+    zustand.letzterTag = jetzt;
   }
 
   function istAktuell() {
@@ -1301,7 +1311,12 @@
   ['touchstart', 'mousedown', 'keydown'].forEach((art) => {
     document.addEventListener(art, () => { zustand.letzteBeruehrung = Date.now(); }, true);
   });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { aktualisieren(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { return; }
+    const tagWechsel = zustand.letzterTag && !gleicherTag(zustand.letzterTag, new Date());
+    if (!tagWechsel) { aktualisieren(); }
+    uhrStellen();
+  });
 
   zustand.key = schluesselHolen();
   uhrStellen();
