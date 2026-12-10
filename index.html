@@ -236,7 +236,8 @@
   const AUSWAHL_GANZ = [9540, 900];
   const MAX_ERINNERUNGEN = 5;
   // Abfuhrtermine und Geburtstage erscheinen als Störer statt in der Liste
-  const ABFALL = /gelbe?r? s(ä|ae)c?k|bioabfall|biotonne|restm(ü|ue)ll|altpapier|papiertonne|blaue tonne|tannenb(ä|ae)um|wertstoff|sperrm(ü|ue)ll|problemabfall|schadstoff/i;
+  // Titel muss so anfangen wie beim ASO, damit z. B. "Altpapiersammlung Jugendfeuerwehr" ein normaler Termin bleibt
+  const ABFALL = /^(gelbe s(ä|ae)cke|gelber sack|bioabfall|biotonne|restm(ü|ue)ll|altpapier|blaue tonne|papiertonne|sammlung tannenb(ä|ae)ume|tannenbaumabfuhr|wertstoff\w*|sperrm(ü|ue)ll|\w*problemabfall\w*)\b/i;
   const FARBNAMEN = {
     '': 'Farbe des Kalenders', '1': 'Lavendel', '2': 'Salbei', '3': 'Weintraube', '4': 'Flamingo',
     '5': 'Banane', '6': 'Mandarine', '7': 'Pfau', '8': 'Graphit', '9': 'Heidelbeere',
@@ -424,7 +425,7 @@
   // Störer: Müll am Vortag rausstellen, Geburtstage
   // ---------------------------------------------------------------------------
 
-  function istAbfall(t) { return t.ganztags && ABFALL.test(t.titel); }
+  function istAbfall(t) { return ABFALL.test(t.titel); }
   function istGeburtstag(t) {
     if (!t.ganztags || istAbfall(t)) { return false; }
     return /geburtstag/i.test(t.titel) || (!!zustand.gebFarbe && (t.farbe || '').toLowerCase() === zustand.gebFarbe);

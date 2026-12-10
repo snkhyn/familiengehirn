@@ -490,7 +490,7 @@ var ABFALL_DIENST = '8b016df0116d1d5094fa339bebea0c65';   // Kennung des ASO bei
 var ABFALL_SEITE = 'https://www.aso-ohz.de';
 var ABFALL_MARKE = 'Abfuhrtermin, eingetragen mit Familiengehirn';
 var ABFALL_OHNE = /problemabfall/i;                       // diese Abfallarten nicht eintragen
-var ABFALL_TITEL = /gelbe?r? s(ä|ae)c?k|bioabfall|biotonne|restm(ü|ue)ll|altpapier|papiertonne|blaue tonne|tannenb(ä|ae)um|wertstoff|sperrm(ü|ue)ll|problemabfall|schadstoff/i;
+var ABFALL_TITEL = /^(gelbe s(ä|ae)cke|gelber sack|bioabfall|biotonne|restm(ü|ue)ll|altpapier|blaue tonne|papiertonne|sammlung tannenb(ä|ae)ume|tannenbaumabfuhr|wertstoff\w*|sperrm(ü|ue)ll|\w*problemabfall\w*)\b/i;
 
 function abfallEinrichten() {
   var ort = typeof ABFALL_ORT !== 'undefined' ? ABFALL_ORT : '';
@@ -544,36 +544,71 @@ function abfallHolen() {
     var k = kalender_();
     var vorhanden = {};
     var farbZaehler = {};
-    var geloescht = 0, eingetragen = 0;
+    var verwaist = [];
+    var geloescht = 0, eingetragen = 0, verschoben = 0;
+    // Ganztägige und Termine mit Uhrzeit zählen: wer bei einem Abfuhrtermin nur die Uhrzeit
+    // ändert, bekommt keinen doppelten Termin. Entscheidend sind Titel und Datum.
     k.getEvents(heute, bis).forEach(function (t) {
-      if (!t.isAllDayEvent()) { return; }
       var titel = t.getTitle();
-      var schl = abfallSchluessel_(titel, t.getAllDayStartDate());
+      var schl = abfallSchluessel_(titel, terminTag_(t));
       var unsere = (t.getDescription() || '').indexOf(ABFALL_MARKE) === 0;
       if (ABFALL_TITEL.test(titel) && t.getColor()) { farbZaehler[t.getColor()] = (farbZaehler[t.getColor()] || 0) + 1; }
-      if (unsere && !neu[schl]) { t.deleteEvent(); geloescht++; return; }   // Termin wurde verschoben
+      if (unsere && !neu[schl]) { verwaist.push(t); return; }   // Abholung wurde verlegt
       vorhanden[schl] = true;
     });
     var farbe = '', meiste = 0;
     Object.keys(farbZaehler).forEach(function (f) { if (farbZaehler[f] > meiste) { meiste = farbZaehler[f]; farbe = f; } });
 
-    Object.keys(neu).forEach(function (schl) {
+    // Verlegte Abholungen: eigenen Termin auf das neue Datum schieben (eine geänderte Uhrzeit bleibt erhalten)
+    var fehlend = Object.keys(neu).filter(function (schl) { return !vorhanden[schl]; });
+    verwaist.forEach(function (t) {
+      var alt = terminTag_(t), name = abfallName_(t.getTitle());
+      var bester = null, abstand = 8 * TAG_MS;
+      fehlend.forEach(function (schl) {
+        if (vorhanden[schl] || abfallName_(neu[schl].name) !== name) { return; }
+        var d = Math.abs(neu[schl].tag.getTime() - alt.getTime());
+        if (d <= 7 * TAG_MS && d < abstand) { abstand = d; bester = schl; }
+      });
+      if (!bester) { t.deleteEvent(); geloescht++; return; }
+      var tag = neu[bester].tag;
+      if (t.isAllDayEvent()) {
+        t.setAllDayDate(tag);
+      } else {
+        var s = t.getStartTime(), dauer = t.getEndTime().getTime() - s.getTime();
+        var start = new Date(tag.getFullYear(), tag.getMonth(), tag.getDate(), s.getHours(), s.getMinutes());
+        t.setTime(start, new Date(start.getTime() + dauer));
+      }
+      vorhanden[bester] = true;
+      verschoben++;
+    });
+
+    fehlend.forEach(function (schl) {
       if (vorhanden[schl]) { return; }
       var t = k.createAllDayEvent(neu[schl].name, neu[schl].tag, { description: ABFALL_MARKE });
       if (farbe) { t.setColor(farbe); }
       eingetragen++;
       Utilities.sleep(150);
     });
-    props.setProperty('abfallStand', JSON.stringify({ zeit: new Date().toISOString(), termine: anzahl, neu: eingetragen, geloescht: geloescht }));
-    Logger.log('Abfuhrtermine: ' + anzahl + ' gefunden, ' + eingetragen + ' neu eingetragen, ' + geloescht + ' verschobene entfernt.');
+    props.setProperty('abfallStand', JSON.stringify({ zeit: new Date().toISOString(), termine: anzahl, neu: eingetragen, verschoben: verschoben, geloescht: geloescht }));
+    Logger.log('Abfuhrtermine: ' + anzahl + ' gefunden, ' + eingetragen + ' neu eingetragen, ' + verschoben + ' verlegt, ' + geloescht + ' entfernt.');
   } finally {
     lock.releaseLock();
   }
 }
 
 // Titel ohne Größenangabe + Datum, damit z. B. "Restmüll 60-240 Liter" und "Restmüll" als gleich gelten
+function abfallName_(titel) {
+  return String(titel).toLowerCase().replace(/\d+\s*-\s*\d+\s*liter/g, '').replace(/[^a-z0-9äöüß]/g, '');
+}
+
 function abfallSchluessel_(titel, tag) {
-  return String(titel).toLowerCase().replace(/\d+\s*-\s*\d+\s*liter/g, '').replace(/[^a-z0-9äöüß]/g, '') + '|' + ymd_(tag);
+  return abfallName_(titel) + '|' + ymd_(tag);
+}
+
+// Tag, an dem ein Termin beginnt (ganztägig oder mit Uhrzeit)
+function terminTag_(t) {
+  var d = t.isAllDayEvent() ? t.getAllDayStartDate() : t.getStartTime();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
 function abfallZugang_() {
