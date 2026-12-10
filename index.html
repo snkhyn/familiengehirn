@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Familie">
+<title>Familiengehirn – Test</title>
+<style>
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+    background: #f5f3ee;
+    color: #222;
+    -webkit-text-size-adjust: 100%;
+  }
+  header { padding: 24px 28px 4px; }
+  h1 { font-size: 36px; margin: 0; font-weight: 600; }
+  .datum { font-size: 22px; color: #666; margin-top: 4px; }
+  main { padding: 4px 28px 48px; }
+  .tag { margin-top: 26px; }
+  .tag h2 { font-size: 22px; margin: 0 0 10px; color: #555; font-weight: 600; }
+  .termin {
+    background: #fff;
+    border-radius: 14px;
+    padding: 16px 18px;
+    margin-bottom: 10px;
+    display: -webkit-box;
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  }
+  .zeit { width: 150px; font-size: 20px; color: #666; -webkit-flex-shrink: 0; flex-shrink: 0; }
+  .titel { font-size: 23px; }
+  .leer { color: #888; font-size: 20px; margin: 0; }
+  .fehler { color: #a33; font-size: 20px; }
+  .status {
+    margin-top: 40px;
+    font-size: 15px;
+    color: #555;
+    background: #fff;
+    border-radius: 14px;
+    padding: 16px 18px;
+  }
+  .status ul { padding: 0; margin: 8px 0 0; }
+  .status li { list-style: none; margin: 4px 0; }
+  .ua { font-size: 12px; color: #999; word-break: break-all; margin-top: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Familiengehirn</h1>
+  <div class="datum" id="datum"></div>
+</header>
+<main>
+  <div id="termine"><p class="leer">Lade Termine …</p></div>
+  <div class="status">
+    <strong>Technik-Test</strong>
+    <ul id="checks"></ul>
+    <div class="ua" id="ua"></div>
+  </div>
+</main>
+<script>
+// Hier die Web-App-URL aus Google Apps Script einfügen (endet auf /exec):
+var API_URL = 'HIER_WEB_APP_URL_EINFUEGEN';
+
+(function () {
+  'use strict';
+
+  var TAGE = 7;
+  var WOCHENTAGE = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+  var MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli',
+    'August', 'September', 'Oktober', 'November', 'Dezember'];
+
+  var ergebnisse = [];
+
+  function el(id) { return document.getElementById(id); }
+  function zweistellig(n) { return (n < 10 ? '0' : '') + n; }
+  function zeitText(d) { return zweistellig(d.getHours()) + ':' + zweistellig(d.getMinutes()); }
+  function tagBeginn(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()); }
+  function datumText(d) {
+    return WOCHENTAGE[d.getDay()] + ', ' + d.getDate() + '. ' + MONATE[d.getMonth()] + ' ' + d.getFullYear();
+  }
+  function knoten(tag, klasse, inhalt) {
+    var k = document.createElement(tag);
+    if (klasse) { k.className = klasse; }
+    if (inhalt !== undefined) { k.appendChild(document.createTextNode(inhalt)); }
+    return k;
+  }
+
+  // ---------- Technik-Test ----------
+  function pruefe(name, fn) {
+    var ok = false;
+    try { ok = !!fn(); } catch (e) { ok = false; }
+    ergebnisse.push({ name: name, ok: ok });
+  }
+  function syntax(code) {
+    return function () { new Function(code); return true; };
+  }
+  function flexGap() {
+    var box = document.createElement('div');
+    box.style.display = 'flex';
+    box.style.flexDirection = 'column';
+    box.style.rowGap = '1px';
+    box.appendChild(document.createElement('div'));
+    box.appendChild(document.createElement('div'));
+    document.body.appendChild(box);
+    var ok = box.scrollHeight === 1;
+    document.body.removeChild(box);
+    return ok;
+  }
+  function speicher() {
+    localStorage.setItem('fg_test', '1');
+    var ok = localStorage.getItem('fg_test') === '1';
+    localStorage.removeItem('fg_test');
+    return ok;
+  }
+
+  function technikPruefen() {
+    pruefe('fetch', function () { return typeof window.fetch === 'function'; });
+    pruefe('Promise', function () { return typeof window.Promise === 'function'; });
+    pruefe('JavaScript ES2015 (let, =>, class)', syntax('let a = () => `x`; class B {}'));
+    pruefe('JavaScript ES2017 (async/await)', syntax('async function f() { await 1; }'));
+    pruefe('JavaScript ES2020 (?.)', syntax('var a = {}; return a?.b;'));
+    pruefe('CSS Grid', function () { return window.CSS && CSS.supports('display', 'grid'); });
+    pruefe('CSS-Variablen', function () { return window.CSS && CSS.supports('--x', '0'); });
+    pruefe('Flexbox gap', flexGap);
+    pruefe('Speicher (localStorage)', speicher);
+    pruefe('Datumsformat Deutsch (Intl)', function () {
+      return new Intl.DateTimeFormat('de-DE', { weekday: 'long' }).format(new Date(2026, 11, 14)) === 'Montag';
+    });
+  }
+
+  function checksAnzeigen() {
+    var liste = el('checks');
+    while (liste.firstChild) { liste.removeChild(liste.firstChild); }
+    for (var i = 0; i < ergebnisse.length; i++) {
+      var r = ergebnisse[i];
+      liste.appendChild(knoten('li', '', (r.ok ? '✓ ' : '✗ ') + r.name));
+    }
+    el('ua').textContent = navigator.userAgent;
+  }
+
+  // ---------- Schlüssel ----------
+  function schluesselHolen() {
+    var m = /[#&]key=([^&]+)/.exec(location.hash);
+    var key = m ? decodeURIComponent(m[1]) : null;
+    try {
+      if (key) {
+        localStorage.setItem('fg_key', key);
+        // Schlüssel aus der Adresszeile entfernen
+        if (window.history && history.replaceState) {
+          history.replaceState(null, '', location.pathname + location.search);
+        }
+      } else {
+        key = localStorage.getItem('fg_key');
+      }
+    } catch (e) { /* Speicher nicht verfügbar */ }
+    return key;
+  }
+
+  // ---------- Anzeige ----------
+  function fehlerZeigen(text, zusatz) {
+    var ziel = el('termine');
+    while (ziel.firstChild) { ziel.removeChild(ziel.firstChild); }
+    ziel.appendChild(knoten('p', 'fehler', text));
+    if (zusatz) { ziel.appendChild(knoten('p', 'leer', zusatz)); }
+  }
+
+  function termineZeigen(termine) {
+    var heute = tagBeginn(new Date());
+    var tage = [];
+    var i;
+    for (i = 0; i < TAGE; i++) {
+      tage.push({ datum: new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() + i), liste: [] });
+    }
+
+    for (i = 0; i < termine.length; i++) {
+      var t = termine[i];
+      var start = new Date(t.start);
+      var ende = new Date(t.ende);
+      var tagIndex = Math.round((tagBeginn(start) - heute) / 86400000);
+      if (tagIndex < 0) { tagIndex = 0; }
+      if (tagIndex >= TAGE) { continue; }
+      tage[tagIndex].liste.push({ titel: t.titel, start: start, ende: ende, ganztags: t.ganztags });
+    }
+
+    var ziel = el('termine');
+    while (ziel.firstChild) { ziel.removeChild(ziel.firstChild); }
+
+    for (i = 0; i < tage.length; i++) {
+      var tag = tage[i];
+      tag.liste.sort(function (a, b) {
+        if (a.ganztags !== b.ganztags) { return a.ganztags ? -1 : 1; }
+        return a.start - b.start;
+      });
+
+      var bereich = knoten('section', 'tag');
+      var name = i === 0 ? 'Heute' : (i === 1 ? 'Morgen' : WOCHENTAGE[tag.datum.getDay()]);
+      bereich.appendChild(knoten('h2', '', name + ', ' + tag.datum.getDate() + '. ' + MONATE[tag.datum.getMonth()]));
+
+      if (tag.liste.length === 0) {
+        bereich.appendChild(knoten('p', 'leer', 'Keine Termine'));
+      }
+      for (var j = 0; j < tag.liste.length; j++) {
+        var e = tag.liste[j];
+        var zeile = knoten('div', 'termin');
+        var zeit = e.ganztags ? 'ganztägig' : zeitText(e.start) + ' – ' + zeitText(e.ende);
+        zeile.appendChild(knoten('div', 'zeit', zeit));
+        zeile.appendChild(knoten('div', 'titel', e.titel || '(ohne Titel)'));
+        bereich.appendChild(zeile);
+      }
+      ziel.appendChild(bereich);
+    }
+  }
+
+  // ---------- Daten laden ----------
+  function laden() {
+    el('datum').textContent = datumText(new Date());
+
+    if (API_URL.indexOf('https://') !== 0) {
+      fehlerZeigen('Die Adresse der Web-App fehlt noch.', 'In index.html bei API_URL die Web-App-URL einfügen.');
+      return;
+    }
+    var key = schluesselHolen();
+    if (!key) {
+      fehlerZeigen('Der Schlüssel fehlt.', 'Seite einmal mit #key=DEIN-GEHEIMWORT am Ende der Adresse öffnen.');
+      return;
+    }
+
+    var xhr = new XMLHttpRequest();
+    var url = API_URL + '?key=' + encodeURIComponent(key) + '&tage=' + TAGE + '&t=' + Date.now();
+    xhr.open('GET', url, true);
+    xhr.timeout = 20000;
+    xhr.onload = function () {
+      var daten;
+      try { daten = JSON.parse(xhr.responseText); } catch (e) { daten = null; }
+      if (!daten) {
+        verbindung(false, 'Antwort ist kein JSON (Status ' + xhr.status + ')');
+        fehlerZeigen('Die Antwort von Google war unerwartet.', 'Status ' + xhr.status);
+        return;
+      }
+      if (!daten.ok) {
+        verbindung(true);
+        fehlerZeigen(daten.fehler || 'Unbekannter Fehler',
+          daten.kalender ? 'Gefundene Kalender: ' + daten.kalender.join(', ') : '');
+        return;
+      }
+      verbindung(true);
+      ergebnisse.push({ name: 'Kalender gefunden: ' + daten.kalender + ' (' + daten.termine.length + ' Termine)', ok: true });
+      checksAnzeigen();
+      termineZeigen(daten.termine);
+    };
+    xhr.onerror = function () {
+      verbindung(false, 'keine Verbindung oder blockiert');
+      fehlerZeigen('Keine Verbindung zu Google.', 'Vielleicht ein Zertifikats- oder Sicherheitsproblem im alten Safari.');
+    };
+    xhr.ontimeout = function () {
+      verbindung(false, 'Zeitüberschreitung');
+      fehlerZeigen('Google hat nicht rechtzeitig geantwortet.', '');
+    };
+    xhr.send();
+  }
+
+  function verbindung(ok, grund) {
+    var name = 'Verbindung zu Google Apps Script' + (grund ? ' (' + grund + ')' : '');
+    for (var i = ergebnisse.length - 1; i >= 0; i--) {
+      if (ergebnisse[i].name.indexOf('Verbindung zu Google') === 0 || ergebnisse[i].name.indexOf('Kalender gefunden') === 0) {
+        ergebnisse.splice(i, 1);
+      }
+    }
+    ergebnisse.push({ name: name, ok: ok });
+    checksAnzeigen();
+  }
+
+  technikPruefen();
+  checksAnzeigen();
+  laden();
+  // Alle 5 Minuten neu laden
+  setInterval(laden, 5 * 60 * 1000);
+})();
+</script>
+</body>
+</html>
