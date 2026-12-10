@@ -1,6 +1,6 @@
 // Familiengehirn – Schnittstelle zum Google-Kalender "Familie"
-// Version 1.1: Termine lesen und eintragen, Kategorien, Vorlagen, Dienste eintragen.
-// Geheimwort und Kalendername stehen in der Datei "Einstellungen.gs".
+// Version 1.1: Termine lesen und eintragen, Kategorien, Vorlagen, Dienste eintragen, Abfuhrtermine.
+// Geheimwort, Kalendername und Adresse für die Abfuhrtermine stehen in der Datei "Einstellungen.gs".
 // Diese Datei (Code.gs) kann bei Updates komplett ersetzt werden.
 
 var VERSION = '1.1';
@@ -45,6 +45,7 @@ function doGet(e) {
     if (aktion === 'terminEintragen') { return antwort_(terminEintragen_(JSON.parse(p.daten || '{}'))); }
     if (aktion === 'kategorien') { return antwort_({ ok: true, kategorien: kategorienLesen_() }); }
     if (aktion === 'kategorienSpeichern') { return antwort_(kategorienSpeichern_(JSON.parse(p.daten || '[]'))); }
+    if (aktion === 'kategorienAusKalender') { return antwort_(kategorienAusKalender_()); }
 
     return antwort_({ ok: false, fehler: 'Unbekannte Aktion: ' + aktion });
   } catch (err) {
@@ -109,18 +110,17 @@ function vorlagenLesen_() {
   var roh = props.getProperty('vorlagen');
   if (roh) {
     var vorhanden = JSON.parse(roh);
-    if (!props.getProperty('migration11')) {
-      vorhanden.forEach(function (v) {
-        v.erinnerungen = (v.erinnerungen || []).map(function (m) {
-          return m === 1440 ? 'v9' : (m === 10080 ? 'w9' : m);
-        });
+    var geaendert = false;
+    vorhanden.forEach(function (v) {
+      v.erinnerungen = (v.erinnerungen || []).map(function (m) {
+        if (m === 'v9') { geaendert = true; return 1440; }
+        if (m === 'w9') { geaendert = true; return 10080; }
+        return m;
       });
-      props.setProperty('vorlagen', JSON.stringify(vorhanden));
-      props.setProperty('migration11', '1');
-    }
+    });
+    if (geaendert) { props.setProperty('vorlagen', JSON.stringify(vorhanden)); }
     return vorhanden;
   }
-  props.setProperty('migration11', '1');
   var liste = standardVorlagen_();
   props.setProperty('vorlagen', JSON.stringify(liste));
   return liste;
@@ -134,7 +134,7 @@ function standardVorlagen_() {
   var farbe = farbeBisherigerDienste_(['N', 'V', 'S', 'Pepe Nacht']) || '5';
   function v(id, titel, name, beginn, ende) {
     return { id: id, titel: titel, name: name, person: 'Eike', beginn: beginn, ende: ende,
-      farbe: farbe, erinnerungen: ['v9', 60] };
+      farbe: farbe, erinnerungen: [1440, 60] };
   }
   return [
     v('v', 'V', 'Frühdienst', '06:00', '14:00'),
@@ -334,8 +334,9 @@ function terminEintragen_(d) {
 }
 
 // ---------------------------------------------------------------------------
-// Erinnerungen
-// 'v9' = am Vortag um 9 Uhr, 'w9' = eine Woche vorher um 9 Uhr, Zahl = Minuten vorher
+// Erinnerungen: Minuten vor Beginn, wie bei Google.
+// Bei ganztägigen Terminen zählt der Beginn ab 0 Uhr: 900 = am Vortag um 9 Uhr.
+// ('v9' und 'w9' aus einer Vorabversion werden noch verstanden.)
 // ---------------------------------------------------------------------------
 
 function erinnerungenPruefen_(liste) {
@@ -355,7 +356,6 @@ function erinnerungenSetzen_(termin, liste, start, ganztags) {
       var zeitpunkt = new Date(start.getFullYear(), start.getMonth(), start.getDate() - tage, 9, 0);
       minuten = Math.round((start.getTime() - zeitpunkt.getTime()) / 60000);
     } else {
-      if (ganztags) { return; } // "x Minuten vorher" ergibt bei ganztägigen Terminen Uhrzeiten in der Nacht
       minuten = m;
     }
     if (minuten > 0 && minuten <= 40320) { termin.addPopupReminder(minuten); }
@@ -388,11 +388,29 @@ function kategorienLesen_() {
   return liste;
 }
 
-// Liest die Farben aus den bisherigen Terminen: Welche Farbe haben Bjarnes Termine, die Geburtstage usw.?
 function kategorienErmitteln_() {
+  var gefunden = farbenAusKalender_(KATEGORIEN_START);
+  return KATEGORIEN_START.map(function (k) {
+    return { id: k.id, name: k.name, farbe: gefunden.hasOwnProperty(k.id) ? gefunden[k.id] : k.farbe };
+  });
+}
+
+// Für den Knopf "Farben aus dem Kalender übernehmen": gleicht die gespeicherten Kategorien
+// mit den aktuellen Farben im Kalender ab. Wo nichts gefunden wird, bleibt die Farbe.
+function kategorienAusKalender_() {
+  var liste = kategorienLesen_();
+  var gefunden = farbenAusKalender_(liste);
+  liste.forEach(function (k) { if (gefunden.hasOwnProperty(k.id)) { k.farbe = gefunden[k.id]; } });
+  PropertiesService.getScriptProperties().setProperty('kategorien', JSON.stringify(liste));
+  return { ok: true, kategorien: liste, gefunden: Object.keys(gefunden).length };
+}
+
+// Welche Farbe haben Bjarnes Termine, die Geburtstage usw. im Kalender? (häufigste Farbe der letzten
+// und nächsten 4 Monate). Termine in Kalenderfarbe zählen mit, damit "Kalenderfarbe" auch erkannt wird.
+function farbenAusKalender_(kategorien) {
   var dienstTitel = {};
   vorlagenLesen_().forEach(function (v) { dienstTitel[v.titel] = true; });
-  var regeln = [
+  var feste = [
     { id: 'geburtstage', test: function (t) { return /geburtstag/i.test(t); } },
     { id: 'dienste', test: function (t) { return dienstTitel[t] === true; } },
     { id: 'kinderfeuerwehr', test: function (t) { return /kinderfeuerwehr/i.test(t); } },
@@ -403,12 +421,21 @@ function kategorienErmitteln_() {
     { id: 'tammo', test: function (t) { return /tammo/i.test(t); } },
     { id: 'meta', test: function (t) { return /(^|[^a-zäöüß])meta([^a-zäöüß]|$)/i.test(t); } }
   ];
+  var festeIds = {};
+  feste.forEach(function (r) { festeIds[r.id] = true; });
+  // Selbst angelegte Kategorien: Name steht im Titel
+  var regeln = feste.concat(kategorien.filter(function (k) {
+    return !festeIds[k.id] && k.id !== 'familie' && String(k.name || '').length >= 3;
+  }).map(function (k) {
+    var name = String(k.name).toLowerCase();
+    return { id: k.id, test: function (t) { return t.toLowerCase().indexOf(name) >= 0; } };
+  }));
   var zaehler = {};
   var heute = heute_();
   var termine = kalender_().getEvents(new Date(heute.getTime() - 120 * TAG_MS), new Date(heute.getTime() + 120 * TAG_MS));
   termine.forEach(function (t) {
-    var farbe = t.getColor();
-    if (!farbe) { return; }
+    var farbe = t.getColor() || '';
+    if (farbe && !FARBEN[farbe]) { return; }
     var titel = t.getTitle();
     for (var i = 0; i < regeln.length; i++) {
       if (regeln[i].test(titel)) {
@@ -418,14 +445,12 @@ function kategorienErmitteln_() {
       }
     }
   });
-  return KATEGORIEN_START.map(function (k) {
-    var z = zaehler[k.id];
-    var beste = k.farbe, anzahl = 0;
-    if (z) {
-      Object.keys(z).forEach(function (f) { if (z[f] > anzahl) { anzahl = z[f]; beste = f; } });
-    }
-    return { id: k.id, name: k.name, farbe: beste };
+  var ergebnis = {};
+  Object.keys(zaehler).forEach(function (id) {
+    var z = zaehler[id], anzahl = 0;
+    Object.keys(z).forEach(function (f) { if (z[f] > anzahl) { anzahl = z[f]; ergebnis[id] = f; } });
   });
+  return ergebnis;
 }
 
 function kategorienSpeichern_(liste) {
@@ -446,23 +471,6 @@ function kategorienSpeichern_(liste) {
   return { ok: true, kategorien: sauber };
 }
 
-// Einmalig von Hand ausführen (optional): Stellt bei allen kommenden Terminen,
-// die das Familiengehirn eingetragen hat, die Erinnerung "1 Tag vorher" auf "am Vortag um 9 Uhr" um.
-function erinnerungenUmstellen() {
-  var heute = heute_();
-  var termine = kalender_().getEvents(heute, new Date(heute.getTime() + 400 * TAG_MS));
-  var geaendert = 0;
-  termine.forEach(function (t) {
-    if ((t.getDescription() || '').indexOf(MARKE) !== 0) { return; }
-    var alte = t.getPopupReminders();
-    if (alte.indexOf(1440) < 0) { return; }
-    var neue = alte.map(function (m) { return m === 1440 ? 'v9' : m; });
-    erinnerungenSetzen_(t, neue, t.getStartTime(), t.isAllDayEvent());
-    geaendert++;
-  });
-  Logger.log(geaendert + ' Termine umgestellt.');
-}
-
 // Behält nur die letzten 10 Rückgängig-Listen.
 function stapelAufraeumen_() {
   var props = PropertiesService.getScriptProperties();
@@ -471,8 +479,182 @@ function stapelAufraeumen_() {
 }
 
 // ---------------------------------------------------------------------------
+// Abfuhrtermine vom ASO Abfall-Service Osterholz
+// Die Termine kommen aus demselben Dienst (abfall.io), den der Abfallplan auf aso-ohz.de nutzt.
+// Einmal "abfallEinrichten" ausführen. Danach holt "abfallHolen" jeden Sonntag die Termine
+// der nächsten 13 Monate. So kommt auch das neue Jahr von selbst, und Verschiebungen
+// (z. B. wegen Feiertagen) werden nachgezogen.
+// ---------------------------------------------------------------------------
+
+var ABFALL_DIENST = '8b016df0116d1d5094fa339bebea0c65';   // Kennung des ASO bei abfall.io
+var ABFALL_SEITE = 'https://www.aso-ohz.de';
+var ABFALL_MARKE = 'Abfuhrtermin, eingetragen mit Familiengehirn';
+var ABFALL_OHNE = /problemabfall/i;                       // diese Abfallarten nicht eintragen
+var ABFALL_TITEL = /gelbe?r? s(ä|ae)c?k|bioabfall|biotonne|restm(ü|ue)ll|altpapier|papiertonne|blaue tonne|tannenb(ä|ae)um|wertstoff|sperrm(ü|ue)ll|problemabfall|schadstoff/i;
+
+function abfallEinrichten() {
+  var ort = typeof ABFALL_ORT !== 'undefined' ? ABFALL_ORT : '';
+  var ortsteil = typeof ABFALL_ORTSTEIL !== 'undefined' ? ABFALL_ORTSTEIL : '';
+  var strasse = typeof ABFALL_STRASSE !== 'undefined' ? ABFALL_STRASSE : '';
+  var hausnummer = typeof ABFALL_HAUSNUMMER !== 'undefined' ? String(ABFALL_HAUSNUMMER) : '';
+  if (!ort || !strasse) {
+    throw new Error('In "Einstellungen.gs" fehlen ABFALL_ORT, ABFALL_ORTSTEIL, ABFALL_STRASSE und ABFALL_HAUSNUMMER.');
+  }
+  var zugang = abfallZugang_();
+  var id = abfallAdresseFinden_(zugang.apiKey, ort, ortsteil, strasse, hausnummer);
+  PropertiesService.getScriptProperties().setProperty('abfallHausnummer', String(id));
+  Logger.log('Adresse gefunden (Nummer ' + id + ').');
+
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'abfallHolen') { ScriptApp.deleteTrigger(t); }
+  });
+  ScriptApp.newTrigger('abfallHolen').timeBased().everyWeeks(1).onWeekDay(ScriptApp.WeekDay.SUNDAY).atHour(4).create();
+  Logger.log('Wöchentliche Abfrage eingerichtet (sonntags gegen 4 Uhr).');
+
+  abfallHolen();
+}
+
+function abfallHolen() {
+  var props = PropertiesService.getScriptProperties();
+  var id = props.getProperty('abfallHausnummer');
+  if (!id) { throw new Error('Bitte zuerst "abfallEinrichten" ausführen.'); }
+  var zugang = abfallZugang_();
+  var heute = heute_();
+  var bis = new Date(heute.getTime() + 400 * TAG_MS);
+  var daten = abfallFrage_(zugang.apiKey,
+    'query Q($idHouseNumber: ID!, $wasteTypes: [ID], $dateMin: Date, $dateMax: Date, $showInactive: Boolean) {' +
+    ' appointments(idHouseNumber: $idHouseNumber, wasteTypes: $wasteTypes, dateMin: $dateMin, dateMax: $dateMax, showInactive: $showInactive) {' +
+    ' date wasteType { name } } }',
+    { idHouseNumber: id, wasteTypes: zugang.abfallarten.length ? zugang.abfallarten : null,
+      dateMin: ymd_(heute), dateMax: ymd_(bis), showInactive: false });
+
+  var neu = {};
+  (daten.appointments || []).forEach(function (a) {
+    var name = String(a.wasteType && a.wasteType.name || '').trim();
+    var tag = datumLesen_(String(a.date || '').slice(0, 10));
+    if (!name || !tag || ABFALL_OHNE.test(name)) { return; }
+    neu[abfallSchluessel_(name, tag)] = { name: name, tag: tag };
+  });
+  var anzahl = Object.keys(neu).length;
+  if (!anzahl) { throw new Error('Der Abfall-Dienst hat keine Termine geliefert. Es wurde nichts geändert.'); }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var k = kalender_();
+    var vorhanden = {};
+    var farbZaehler = {};
+    var geloescht = 0, eingetragen = 0;
+    k.getEvents(heute, bis).forEach(function (t) {
+      if (!t.isAllDayEvent()) { return; }
+      var titel = t.getTitle();
+      var schl = abfallSchluessel_(titel, t.getAllDayStartDate());
+      var unsere = (t.getDescription() || '').indexOf(ABFALL_MARKE) === 0;
+      if (ABFALL_TITEL.test(titel) && t.getColor()) { farbZaehler[t.getColor()] = (farbZaehler[t.getColor()] || 0) + 1; }
+      if (unsere && !neu[schl]) { t.deleteEvent(); geloescht++; return; }   // Termin wurde verschoben
+      vorhanden[schl] = true;
+    });
+    var farbe = '', meiste = 0;
+    Object.keys(farbZaehler).forEach(function (f) { if (farbZaehler[f] > meiste) { meiste = farbZaehler[f]; farbe = f; } });
+
+    Object.keys(neu).forEach(function (schl) {
+      if (vorhanden[schl]) { return; }
+      var t = k.createAllDayEvent(neu[schl].name, neu[schl].tag, { description: ABFALL_MARKE });
+      if (farbe) { t.setColor(farbe); }
+      eingetragen++;
+      Utilities.sleep(150);
+    });
+    props.setProperty('abfallStand', JSON.stringify({ zeit: new Date().toISOString(), termine: anzahl, neu: eingetragen, geloescht: geloescht }));
+    Logger.log('Abfuhrtermine: ' + anzahl + ' gefunden, ' + eingetragen + ' neu eingetragen, ' + geloescht + ' verschobene entfernt.');
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// Titel ohne Größenangabe + Datum, damit z. B. "Restmüll 60-240 Liter" und "Restmüll" als gleich gelten
+function abfallSchluessel_(titel, tag) {
+  return String(titel).toLowerCase().replace(/\d+\s*-\s*\d+\s*liter/g, '').replace(/[^a-z0-9äöüß]/g, '') + '|' + ymd_(tag);
+}
+
+function abfallZugang_() {
+  var r = UrlFetchApp.fetch('https://api.abfall.io?key=' + ABFALL_DIENST, { muteHttpExceptions: true, headers: abfallKopf_() });
+  if (r.getResponseCode() !== 200) { throw new Error('Abfall-Dienst nicht erreichbar (Fehler ' + r.getResponseCode() + ').'); }
+  var cfg = JSON.parse(r.getContentText());
+  var arten = ((cfg.settings && cfg.settings.PUB_ABFALLTYPEN) || []).filter(function (a) { return a.checked; })
+    .map(function (a) { return String(a.wasteType); });
+  return { apiKey: cfg.apiKey, abfallarten: arten };
+}
+
+function abfallFrage_(apiKey, abfrage, variablen) {
+  var kopf = abfallKopf_();
+  kopf['x-abfallplus-api-key'] = apiKey;
+  var r = UrlFetchApp.fetch('https://widgets.abfall.io/graphql', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: kopf,
+    payload: JSON.stringify({ query: abfrage, variables: variablen || {} })
+  });
+  if (r.getResponseCode() !== 200) { throw new Error('Abfall-Dienst: Fehler ' + r.getResponseCode() + '.'); }
+  var d = JSON.parse(r.getContentText());
+  if (d.errors && d.errors.length) { throw new Error('Abfall-Dienst: ' + d.errors[0].message); }
+  return d.data || {};
+}
+
+function abfallKopf_() {
+  return { Origin: ABFALL_SEITE, Referer: ABFALL_SEITE + '/' };
+}
+
+// Sucht Ort → Ortsteil → Straße → Hausnummer wie im Formular auf aso-ohz.de
+function abfallAdresseFinden_(apiKey, ort, ortsteil, strasse, hausnummer) {
+  var orte = abfallFrage_(apiKey, 'query Q($query: String) { cities(query: $query) { id name idHouseNumber districtsCount } }',
+    { query: ort }).cities || [];
+  var o = passend_(orte, ort, 'Ort');
+  var id = o.idHouseNumber, bezirk = null;
+  if (!id && o.districtsCount > 0) {
+    var teile = (abfallFrage_(apiKey, 'query Q($cityId: ID!) { city(id: $cityId) { districts { id name idHouseNumber } } }',
+      { cityId: o.id }).city || {}).districts || [];
+    var t = passend_(teile, ortsteil, 'Ortsteil');
+    id = t.idHouseNumber;
+    bezirk = t.id;
+  }
+  if (!id) {
+    var art = bezirk ? 'district' : 'city';
+    var strassen = (abfallFrage_(apiKey, 'query Q($id: ID!) { ' + art + '(id: $id) { streets { id name idHouseNumber } } }',
+      { id: bezirk || o.id })[art] || {}).streets || [];
+    var s = passend_(strassen, strasse, 'Straße');
+    id = s.idHouseNumber;
+    if (!id) {
+      var nummern = (abfallFrage_(apiKey, 'query Q($streetId: ID!, $idDistrict: ID) { street(id: $streetId) { houseNumbers(idDistrict: $idDistrict) { id name } } }',
+        { streetId: s.id, idDistrict: bezirk }).street || {}).houseNumbers || [];
+      id = (nummern.length === 1 ? nummern[0] : passend_(nummern, hausnummer, 'Hausnummer')).id;
+    }
+  }
+  if (!id) { throw new Error('Adresse nicht eindeutig gefunden.'); }
+  return id;
+}
+
+function passend_(liste, gesucht, was) {
+  function norm(x) {
+    return String(x || '').toLowerCase().replace(/ß/g, 'ss').replace(/stra?sse/g, 'str').replace(/[^a-z0-9äöü]/g, '');
+  }
+  var g = norm(gesucht);
+  var treffer = liste.filter(function (x) { return norm(x.name) === g; });
+  if (treffer.length !== 1) {
+    var teil = liste.filter(function (x) { return g && norm(x.name).indexOf(g) === 0; });
+    if (teil.length === 1) { treffer = teil; }
+  }
+  if (treffer.length !== 1) {
+    throw new Error(was + ' "' + gesucht + '" nicht gefunden. Möglich sind: ' +
+      liste.slice(0, 40).map(function (x) { return x.name; }).join(', '));
+  }
+  return treffer[0];
+}
+
+// ---------------------------------------------------------------------------
 // Hilfsfunktionen
 // ---------------------------------------------------------------------------
+
+function ymd_(d) {
+  return Utilities.formatDate(d, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+}
 
 function kalender_() {
   var name = (typeof KALENDERNAME !== 'undefined' && KALENDERNAME) || 'Familie';

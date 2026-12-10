@@ -30,6 +30,17 @@
   .datum .wt { font-weight: 600; }
   .datum .rest { font-weight: 300; color: #77726a; }
 
+  /* Störer: Müll rausstellen, Geburtstage */
+  .stoerer { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; margin-top: 22px; }
+  .stoerer .s { border-radius: 18px; padding: 13px 24px 15px; margin: 0 12px 12px 0; }
+  .stoerer .s .l { display: block; font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(29, 29, 27, 0.62); }
+  .stoerer .s .t { display: block; font-size: 30px; font-weight: 600; margin-top: 2px; letter-spacing: -0.01em; }
+  .stoerer.klein { margin-top: 12px; }
+  .stoerer.klein .s { padding: 9px 16px 11px; border-radius: 14px; }
+  .stoerer.klein .s .l { font-size: 12px; }
+  .stoerer.klein .s .t { font-size: 21px; }
+  .hinweis-tag { display: inline-block; font-size: 15px; font-weight: 600; padding: 3px 10px; border-radius: 8px; margin: 4px 0 0 10px; position: relative; top: -2px; }
+
   /* ---------- Inhalt ---------- */
   main { padding: 0 44px 150px; }
   .abschnitt { font-size: 15px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #9a948a; margin: 36px 0 4px; }
@@ -71,11 +82,11 @@
   .mehr { font-size: 12px; color: #9a948a; }
 
   /* ---------- Untere Leiste ---------- */
-  .unten { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(246, 244, 239, 0.97); border-top: 1px solid #e0dbd0; padding: 14px 32px 26px; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; z-index: 5; }
+  .unten { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(246, 244, 239, 0.97); border-top: 1px solid #e0dbd0; padding: 14px 24px 26px; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; z-index: 5; }
   .segmente { display: -webkit-flex; display: flex; background: #e9e5dc; border-radius: 14px; padding: 4px; margin-right: 10px; }
-  .segmente button { padding: 12px 18px; border-radius: 11px; font-size: 18px; color: #5a564f; }
+  .segmente button { padding: 12px 16px; border-radius: 11px; font-size: 18px; color: #5a564f; white-space: nowrap; }
   .segmente button.aktiv { background: #fff; color: #1d1d1b; font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
-  .knopf { display: inline-block; padding: 14px 20px; border-radius: 14px; font-size: 18px; background: #fff; box-shadow: 0 0 0 1px #e0dbd0 inset; margin-left: 8px; line-height: 1.1; }
+  .knopf { display: inline-block; padding: 14px 16px; border-radius: 14px; font-size: 18px; background: #fff; box-shadow: 0 0 0 1px #e0dbd0 inset; margin-left: 6px; line-height: 1.1; white-space: nowrap; }
   .knopf.pfeil { width: 50px; padding-left: 0; padding-right: 0; text-align: center; font-size: 24px; line-height: 0.9; }
   .knopf.primaer { background: #1d1d1b; color: #fff; box-shadow: none; font-weight: 600; }
   .knopf:disabled { opacity: 0.35; }
@@ -142,6 +153,12 @@
   .farbwahl button { width: 50px; height: 50px; border-radius: 25px; margin: 0 12px 12px 0; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08) inset; }
   .farbwahl button.aktiv { box-shadow: 0 0 0 4px #f6f4ef inset, 0 0 0 3px #1d1d1b; }
   .farbname { font-size: 17px; color: #77726a; }
+  .eigene { margin-top: 6px; padding: 18px; background: #fff; border-radius: 16px; box-shadow: 0 0 0 1px #e0dbd0 inset; }
+  .eigene .reihe { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+  .eigene .zahl { width: 110px; margin-right: 12px; }
+  .eigene .uhrzeit { width: 170px; margin-right: 12px; }
+  .eigene .wahl { margin-top: 10px; }
+  .eigene .text { font-size: 20px; margin-right: 12px; }
   .knopfreihe { margin-top: 30px; }
   .knopfreihe .knopf { margin: 0 10px 10px 0; }
 
@@ -179,6 +196,7 @@
 <header class="kopf">
   <div class="uhr" id="uhr"></div>
   <div class="datum"><span class="wt" id="wochentag"></span> <span class="rest" id="datumRest"></span></div>
+  <div class="stoerer" id="stoerer"></div>
 </header>
 <main id="inhalt"><p class="laden">Lade …</p></main>
 <nav class="unten">
@@ -211,14 +229,14 @@
   const WT_MO = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
   const MONATE = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli',
     'August', 'September', 'Oktober', 'November', 'Dezember'];
-  // 'v9' = am Vortag um 9 Uhr, 'w9' = eine Woche vorher um 9 Uhr, Zahl = Minuten vorher
-  const ERINNERUNGEN = [
-    { wert: 'w9', text: 'Eine Woche vorher, 9 Uhr', ganztags: true },
-    { wert: 'v9', text: 'Am Vortag, 9 Uhr', ganztags: true },
-    { wert: 60, text: '1 Stunde vorher', ganztags: false },
-    { wert: 30, text: '30 Minuten vorher', ganztags: false },
-    { wert: 15, text: '15 Minuten vorher', ganztags: false }
-  ];
+  // Erinnerungen in Minuten vor Beginn, wie bei Google. Ganztägig zählt ab 0 Uhr: 900 = Vortag 9:00.
+  const STANDARD_ZEIT = [1440, 60];
+  const STANDARD_GANZ = [900];
+  const AUSWAHL_ZEIT = [10080, 1440, 60, 30, 15];
+  const AUSWAHL_GANZ = [9540, 900];
+  const MAX_ERINNERUNGEN = 5;
+  // Abfuhrtermine und Geburtstage erscheinen als Störer statt in der Liste
+  const ABFALL = /gelbe?r? s(ä|ae)c?k|bioabfall|biotonne|restm(ü|ue)ll|altpapier|papiertonne|blaue tonne|tannenb(ä|ae)um|wertstoff|sperrm(ü|ue)ll|problemabfall|schadstoff/i;
   const FARBNAMEN = {
     '': 'Farbe des Kalenders', '1': 'Lavendel', '2': 'Salbei', '3': 'Weintraube', '4': 'Flamingo',
     '5': 'Banane', '6': 'Mandarine', '7': 'Pfau', '8': 'Graphit', '9': 'Heidelbeere',
@@ -278,6 +296,20 @@
   function zeit(d) { return zw(d.getHours()) + ':' + zw(d.getMinutes()); }
   function minuten(hm) { const t = String(hm || '0:0').split(':'); return (+t[0]) * 60 + (+t[1] || 0); }
   function hhmm(m) { m = ((m % 1440) + 1440) % 1440; return zw(Math.floor(m / 60)) + ':' + zw(m % 60); }
+  function erinnerungText(m, ganztags) {
+    m = Number(m);
+    if (ganztags) {
+      const tage = Math.ceil(m / 1440);
+      const uhr = hhmm(tage * 1440 - m) + ' Uhr';
+      if (tage === 1) { return 'Am Vortag, ' + uhr; }
+      if (tage % 7 === 0) { return (tage === 7 ? '1 Woche' : (tage / 7) + ' Wochen') + ' vorher, ' + uhr; }
+      return tage + ' Tage vorher, ' + uhr;
+    }
+    if (m % 10080 === 0) { return m === 10080 ? '1 Woche vorher' : (m / 10080) + ' Wochen vorher'; }
+    if (m % 1440 === 0) { return m === 1440 ? '1 Tag vorher' : (m / 1440) + ' Tage vorher'; }
+    if (m % 60 === 0) { return m === 60 ? '1 Stunde vorher' : (m / 60) + ' Stunden vorher'; }
+    return m + ' Minuten vorher';
+  }
   function dauerMinuten(a, b) { if (!a || !b) { return 60; } const d = minuten(b) - minuten(a); return d > 0 ? d : d + 1440; }
   function gleicherTag(a, b) { return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate(); }
   function wochenBeginn(d) { const t = tagBeginn(d); return plusTage(t, -((t.getDay() + 6) % 7)); }
@@ -381,7 +413,82 @@
     });
     const ergebnis = {};
     Object.keys(name).forEach((hex) => { if (zaehler[hex] === 1) { ergebnis[hex] = name[hex]; } });
+    zustand.gebFarbe = null;
+    zustand.kategorien.forEach((k) => {
+      if (k.id === 'geburtstage' && k.farbe && ergebnis[farbwert(k.farbe).toLowerCase()]) { zustand.gebFarbe = farbwert(k.farbe).toLowerCase(); }
+    });
     return ergebnis;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Störer: Müll am Vortag rausstellen, Geburtstage
+  // ---------------------------------------------------------------------------
+
+  function istAbfall(t) { return t.ganztags && ABFALL.test(t.titel); }
+  function istGeburtstag(t) {
+    if (!t.ganztags || istAbfall(t)) { return false; }
+    return /geburtstag/i.test(t.titel) || (!!zustand.gebFarbe && (t.farbe || '').toLowerCase() === zustand.gebFarbe);
+  }
+  function inListe(t) { return !istAbfall(t) && !istGeburtstag(t); }
+  function abfallName(titel) {
+    if (/gelb/i.test(titel)) { return 'Gelbe Säcke'; }
+    if (/bio/i.test(titel)) { return 'Biotonne'; }
+    if (/restm/i.test(titel)) { return 'Restmüll'; }
+    if (/papier|blaue tonne/i.test(titel)) { return 'Blaue Tonne'; }
+    if (/tannenb/i.test(titel)) { return 'Tannenbaum'; }
+    return titel.replace(/\s*\d+\s*-\s*\d+\s*liter/i, '');
+  }
+  function geburtstagName(titel) {
+    const rest = titel.replace(/\d+\.\s*/g, '').replace(/geburtstag(e)?/i, ' ').replace(/^\s*(von|vom)\s+/i, '').replace(/\s+/g, ' ').trim();
+    return rest || titel;
+  }
+  // Was ist an diesem Tag zu beachten? raus = morgen wird abgeholt, geb = heute Geburtstag
+  function hinweiseFuer(liste, tag) {
+    const raus = [];
+    const rausFarbe = [];
+    termineAmTag(liste, plusTage(tag, 1)).filter(istAbfall).forEach((t) => {
+      const n = abfallName(t.titel);
+      if (raus.indexOf(n) < 0) { raus.push(n); rausFarbe.push(t.farbe); }
+    });
+    const geb = termineAmTag(liste, tag).filter(istGeburtstag).map((t) => ({
+      label: /geburtstag/i.test(t.titel) ? 'Geburtstag' : 'Heute',
+      text: /geburtstag/i.test(t.titel) ? geburtstagName(t.titel) : t.titel,
+      farbe: t.farbe
+    }));
+    return { raus: raus, rausFarbe: rausFarbe[0], geb: geb };
+  }
+  function stoererBauen(hw, istHeute, klein) {
+    const teile = [];
+    if (hw.raus.length) {
+      teile.push(h('div', { class: 's', style: 'background:' + toenung(hw.rausFarbe || zustand.kalenderFarbe, 0.34) },
+        h('span', { class: 'l', text: istHeute ? 'Heute rausstellen' : 'Rausstellen' }),
+        h('span', { class: 't', text: hw.raus.join(' + ') })));
+    }
+    hw.geb.forEach((g) => {
+      teile.push(h('div', { class: 's', style: 'background:' + toenung(g.farbe || zustand.kalenderFarbe, 0.28) },
+        h('span', { class: 'l', text: g.label }), h('span', { class: 't', text: g.text })));
+    });
+    return teile.length ? h('div', { class: 'stoerer' + (klein ? ' klein' : '') }, teile) : null;
+  }
+  function hinweisTags(hw) {
+    const teile = [];
+    if (hw.raus.length) {
+      teile.push(h('span', { class: 'hinweis-tag', style: 'background:' + toenung(hw.rausFarbe || zustand.kalenderFarbe, 0.34), text: hw.raus.join(' + ') + ' raus' }));
+    }
+    hw.geb.forEach((g) => {
+      teile.push(h('span', { class: 'hinweis-tag', style: 'background:' + toenung(g.farbe || zustand.kalenderFarbe, 0.28), text: (g.label === 'Geburtstag' ? 'Geburtstag ' : '') + g.text }));
+    });
+    return teile;
+  }
+  // Störer im Kopf: immer für heute, egal welche Ansicht gerade offen ist
+  function kopfStoerer() {
+    const heute = tagBeginn(new Date());
+    return termineLaden(heute, plusTage(heute, 5)).then((liste) => {
+      const ziel = $('stoerer');
+      leeren(ziel);
+      const st = stoererBauen(hinweiseFuer(liste, heute), true, false);
+      if (st) { while (st.firstChild) { ziel.appendChild(st.firstChild); } }
+    }).catch(() => { /* Fehler zeigt die Hauptansicht */ });
   }
   function infoText(t) {
     const teile = [];
@@ -467,6 +574,7 @@
       if (nr !== zustand.zeichenNr) { return; }
       leeren(ziel);
       ziel.appendChild(knoten);
+      kopfStoerer();
     }).catch((e) => {
       if (nr !== zustand.zeichenNr) { return; }
       fehlerZeigen(e);
@@ -506,14 +614,15 @@
   function tagBauen() {
     const tag = zustand.datum;
     const tageVoraus = 3;
-    return termineLaden(tag, plusTage(tag, 1 + tageVoraus)).then((liste) => {
+    return termineLaden(tag, plusTage(tag, 2 + tageVoraus)).then((liste) => {
       const heute = tagBeginn(new Date());
       const istHeute = gleicherTag(tag, heute);
       zustand.heuteGezeigt = istHeute ? heute : null;
-      const termine = termineAmTag(liste, tag);
+      const termine = termineAmTag(liste, tag).filter(inListe);
       const teile = [];
       if (!istHeute) {
         teile.push(h('div', { class: 'titelzeile', text: WT_LANG[tag.getDay()] + ', ' + datumOhneTag(tag) }));
+        teile.push(stoererBauen(hinweiseFuer(liste, tag), false, true));
       }
       teile.push(h('div', { class: 'abschnitt', text: istHeute ? 'Heute' : 'An diesem Tag' }));
       if (!termine.length) {
@@ -524,11 +633,11 @@
       const vorschau = [];
       for (let i = 1; i <= tageVoraus; i++) {
         const d = plusTage(tag, i);
-        const tt = termineAmTag(liste, d);
+        const tt = termineAmTag(liste, d).filter(inListe);
         let name = WT_LANG[d.getDay()];
         if (gleicherTag(d, plusTage(heute, 1))) { name = 'Morgen'; }
         else if (gleicherTag(d, plusTage(heute, 2))) { name = 'Übermorgen'; }
-        vorschau.push(h('div', { class: 'tagkopf' }, name + ' ', h('span', { class: 'rest', text: kurzDatum(d).slice(4) })));
+        vorschau.push(h('div', { class: 'tagkopf' }, name + ' ', h('span', { class: 'rest', text: kurzDatum(d).slice(4) }), hinweisTags(hinweiseFuer(liste, d))));
         if (!tt.length) { vorschau.push(h('p', { class: 'leer', style: 'font-size:18px;margin:8px 0', text: 'Keine Termine' })); }
         vorschau.push(tt.map((t) => zeileBauen(t, d, true)));
       }
@@ -541,17 +650,18 @@
   function wocheBauen() {
     const beginn = wochenBeginn(zustand.datum);
     const ende = plusTage(beginn, 6);
-    return termineLaden(beginn, plusTage(beginn, 7)).then((liste) => {
+    return termineLaden(beginn, plusTage(beginn, 8)).then((liste) => {
       const heute = new Date();
       const teile = [h('div', { class: 'titelzeile', text: 'KW ' + kw(beginn) + ' · ' + beginn.getDate() + '. ' +
         (beginn.getMonth() !== ende.getMonth() ? MONATE[beginn.getMonth()] + ' ' : '') + '– ' + datumOhneTag(ende) })];
       for (let i = 0; i < 7; i++) {
         const tag = plusTage(beginn, i);
-        const termine = termineAmTag(liste, tag);
+        const termine = termineAmTag(liste, tag).filter(inListe);
         const istHeute = gleicherTag(tag, heute);
         teile.push(h('div', { class: 'tagkopf' + (istHeute ? ' heute' : ''), role: 'button', style: 'cursor:pointer', onclick: () => zuTag(tag) },
           istHeute ? h('span', { class: 'marke', text: 'Heute' }) : null,
-          WT_LANG[tag.getDay()] + ' ', h('span', { class: 'rest', text: tag.getDate() + '. ' + MONATE[tag.getMonth()] })));
+          WT_LANG[tag.getDay()] + ' ', h('span', { class: 'rest', text: tag.getDate() + '. ' + MONATE[tag.getMonth()] }),
+          hinweisTags(hinweiseFuer(liste, tag))));
         if (!termine.length) { teile.push(h('p', { class: 'leer', style: 'font-size:18px;margin:8px 0', text: 'Keine Termine' })); }
         teile.push(termine.map((t) => zeileBauen(t, tag, true)));
       }
@@ -621,6 +731,66 @@
       farbe !== undefined ? h('span', { class: 'punkt', style: 'background:' + farbe }) : null, text);
   }
 
+  // Erinnerungen wählen: Vorschläge antippen oder eigene Erinnerung anlegen (wie bei Google)
+  // holen() liefert die aktuelle Liste, setzen(liste) speichert sie.
+  function erinnerungFeld(holen, setzen, ganztags) {
+    const box = h('div');
+    let eigeneOffen = false;
+    let einheit = ganztags ? 1440 : 60;
+    let zahl = 1;
+    let uhr = '09:00';
+
+    function zeichnen() {
+      leeren(box);
+      const liste = holen().map(Number).filter((m) => m > 0);
+      const alle = (ganztags ? AUSWAHL_GANZ : AUSWAHL_ZEIT).slice();
+      liste.forEach((m) => { if (alle.indexOf(m) < 0) { alle.push(m); } });
+      alle.sort((a, b) => b - a);
+      const chips = h('div', { class: 'wahl ohne-punkt' });
+      alle.forEach((m) => {
+        const an = liste.indexOf(m) >= 0;
+        chips.appendChild(wahlKnopf(erinnerungText(m, ganztags), an, () => {
+          if (an) { setzen(liste.filter((x) => x !== m)); }
+          else if (liste.length >= MAX_ERINNERUNGEN) { meldung('Höchstens ' + MAX_ERINNERUNGEN + ' Erinnerungen.'); return; }
+          else { setzen(liste.concat([m])); }
+          zeichnen();
+        }));
+      });
+      chips.appendChild(wahlKnopf(eigeneOffen ? 'Eigene schließen' : 'Eigene …', false, () => { eigeneOffen = !eigeneOffen; zeichnen(); }));
+      box.appendChild(chips);
+      if (eigeneOffen) { box.appendChild(eigeneBauen(liste)); }
+    }
+
+    function eigeneBauen(liste) {
+      const zahlFeld = h('input', { type: 'number', class: 'eingabe zahl', value: String(zahl), min: '1', max: '99', pattern: '[0-9]*' });
+      zahlFeld.addEventListener('input', () => { zahl = parseInt(zahlFeld.value, 10) || 0; });
+      const einheiten = ganztags
+        ? [{ m: 1440, t: 'Tage' }, { m: 10080, t: 'Wochen' }]
+        : [{ m: 1, t: 'Minuten' }, { m: 60, t: 'Stunden' }, { m: 1440, t: 'Tage' }, { m: 10080, t: 'Wochen' }];
+      const einheitWahl = h('div', { class: 'wahl ohne-punkt' }, einheiten.map((e) => wahlKnopf(e.t, einheit === e.m, () => { einheit = e.m; zeichnen(); })));
+      const uhrFeld = h('input', { type: 'time', class: 'eingabe uhrzeit', value: uhr });
+      uhrFeld.addEventListener('change', () => { uhr = uhrFeld.value || '09:00'; });
+      return h('div', { class: 'eigene' },
+        h('div', { class: 'reihe' }, zahlFeld, h('span', { class: 'text', text: 'vorher' }),
+          ganztags ? h('span', { class: 'text', text: 'um' }) : null, ganztags ? uhrFeld : null),
+        einheitWahl,
+        h('div', { class: 'knopfreihe', style: 'margin-top:6px' }, knopf('Hinzufügen', () => {
+          zahl = parseInt(zahlFeld.value, 10) || 0;
+          const m = ganztags ? zahl * einheit - minuten(uhrFeld.value || '09:00') : zahl * einheit;
+          if (zahl < 1 || m < 1) { meldung('Bitte eine Zahl größer als 0 eingeben.'); return; }
+          if (m > 40320) { meldung('Google erlaubt höchstens 4 Wochen vorher.'); return; }
+          if (liste.indexOf(m) >= 0) { eigeneOffen = false; zeichnen(); return; }
+          if (liste.length >= MAX_ERINNERUNGEN) { meldung('Höchstens ' + MAX_ERINNERUNGEN + ' Erinnerungen.'); return; }
+          setzen(liste.concat([m]));
+          eigeneOffen = false;
+          zeichnen();
+        }, 'primaer'))
+      );
+    }
+    zeichnen();
+    return box;
+  }
+
   // ---------------------------------------------------------------------------
   // Neuer Termin
   // ---------------------------------------------------------------------------
@@ -632,7 +802,7 @@
     const t = {
       titel: '', datum: ymd(tag), bis: ymd(tag), ganztags: false,
       beginn: zw(stunde) + ':00', ende: zw(stunde + 1) + ':00', ort: '',
-      kategorie: 'familie', erinnerungen: ['v9', 60]
+      kategorie: 'familie', erinnerungenZeit: STANDARD_ZEIT.slice(), erinnerungenGanz: STANDARD_GANZ.slice()
     };
     if (!zustand.kategorien.some((k) => k.id === t.kategorie)) {
       t.kategorie = zustand.kategorien.length ? zustand.kategorien[0].id : '';
@@ -652,7 +822,7 @@
     const zeiten = h('div', { class: 'zwei' }, feld('Beginn', beginn), feld('Ende', ende));
     const bisFeld = feld('Bis einschließlich', bis);
     const folgetag = h('p', { class: 'hinweis' });
-    const erinnerungen = h('div', { class: 'wahl ohne-punkt' });
+    const erinnerungen = h('div');
 
     function werteUebernehmen() {
       t.titel = titel.value; t.datum = datum.value; t.bis = bis.value;
@@ -669,14 +839,9 @@
     }
     function erinnerungenZeichnen() {
       leeren(erinnerungen);
-      ERINNERUNGEN.filter((e) => !t.ganztags || e.ganztags).forEach((e) => {
-        const an = t.erinnerungen.indexOf(e.wert) >= 0;
-        erinnerungen.appendChild(wahlKnopf(e.text, an, () => {
-          if (an) { t.erinnerungen = t.erinnerungen.filter((w) => w !== e.wert); }
-          else { t.erinnerungen.push(e.wert); }
-          erinnerungenZeichnen();
-        }));
-      });
+      erinnerungen.appendChild(t.ganztags
+        ? erinnerungFeld(() => t.erinnerungenGanz, (l) => { t.erinnerungenGanz = l; }, true)
+        : erinnerungFeld(() => t.erinnerungenZeit, (l) => { t.erinnerungenZeit = l; }, false));
     }
     function ganzZeichnen() {
       leeren(ganz);
@@ -706,7 +871,7 @@
       const daten = {
         titel: t.titel.trim(), datum: t.datum, bis: t.bis || t.datum, ganztags: t.ganztags,
         beginn: t.beginn, ende: t.ende, ort: t.ort.trim(), kategorie: t.kategorie,
-        erinnerungen: t.erinnerungen.filter((w) => !t.ganztags || w === 'v9' || w === 'w9')
+        erinnerungen: t.ganztags ? t.erinnerungenGanz : t.erinnerungenZeit
       };
       api({ aktion: 'terminEintragen', daten: JSON.stringify(daten) }).then((d) => {
         zustand.cache = {};
@@ -785,7 +950,20 @@
         h('div', { class: 'liste', style: 'margin-top:16px' }, zeilen),
         h('div', { class: 'knopfreihe' }, knopf('Neue Kategorie', () => {
           liste.push({ id: '', name: 'Neu', farbe: '8' }); offen = liste.length - 1; zeichnenListe();
-        }))
+        }), knopf('Farben aus dem Kalender übernehmen', (b) => {
+          b.disabled = true;
+          b.textContent = 'Lese Kalender …';
+          api({ aktion: 'kategorienAusKalender' }).then((d) => {
+            zustand.kategorien = d.kategorien;
+            zustand.katNachFarbe = kategorieZuFarbe();
+            liste.length = 0;
+            d.kategorien.forEach((k) => liste.push(JSON.parse(JSON.stringify(k))));
+            offen = null;
+            zeichnenListe();
+            meldung('Farben aus dem Kalender übernommen.');
+          }).catch((e) => { b.disabled = false; b.textContent = 'Farben aus dem Kalender übernehmen'; meldung('Fehler: ' + e.message, null, 8000); });
+        })),
+        h('p', { class: 'hinweis', text: 'Habt ihr im Google Kalender z. B. Bjarnes Termine umgefärbt, übernimmt dieser Knopf die neue Farbe für seine Kategorie.' })
       ], h('div', { class: 'fuss' }, h('div', { class: 'text' }), knopf('Speichern', (b) => {
         if (liste.some((k) => !String(k.name).trim())) { meldung('Jede Kategorie braucht einen Namen.'); return; }
         b.disabled = true;
@@ -969,12 +1147,9 @@
   // Vorlagen (im Bereich Dienste)
   // ---------------------------------------------------------------------------
 
-  function erinnerungText(liste) {
+  function erinnerungenListe(liste) {
     if (!liste || !liste.length) { return 'keine Erinnerung'; }
-    return liste.map((w) => {
-      for (let i = 0; i < ERINNERUNGEN.length; i++) { if (ERINNERUNGEN[i].wert === w) { return ERINNERUNGEN[i].text; } }
-      return w + ' Min. vorher';
-    }).join(', ');
+    return liste.map((m) => erinnerungText(m, false)).join(', ');
   }
 
   function vorlagenOeffnen() {
@@ -986,7 +1161,7 @@
       },
         h('span', { class: 'punkt', style: 'background:' + farbwert(v.farbe) }),
         h('span', { class: 'k', text: v.titel }),
-        h('span', { class: 'rest', text: [v.name, v.beginn + '–' + v.ende, erinnerungText(v.erinnerungen)].filter(Boolean).join(' · ') }),
+        h('span', { class: 'rest', text: [v.name, v.beginn + '–' + v.ende, erinnerungenListe(v.erinnerungen)].filter(Boolean).join(' · ') }),
         h('span', { class: 'pfeil', text: '›' })
       ))),
       h('div', { class: 'knopfreihe' }, knopf('Neue Vorlage', () => vorlageBearbeiten(null)))
@@ -995,7 +1170,7 @@
 
   function vorlageBearbeiten(alt) {
     const v = alt ? JSON.parse(JSON.stringify(alt)) : {
-      id: '', titel: '', name: '', person: '', beginn: '08:00', ende: '16:00', farbe: '5', erinnerungen: ['v9', 60]
+      id: '', titel: '', name: '', person: '', beginn: '08:00', ende: '16:00', farbe: '5', erinnerungen: STANDARD_ZEIT.slice()
     };
     let loeschenSicher = false;
     const titel = h('input', { type: 'text', class: 'eingabe', value: v.titel, placeholder: 'z. B. N' });
@@ -1005,7 +1180,7 @@
     const folgetag = h('p', { class: 'hinweis' });
     const farbwahl = h('div', { class: 'farbwahl' });
     const farbname = h('span', { class: 'farbname' });
-    const erinnerungen = h('div', { class: 'wahl ohne-punkt' });
+    const erinnerungen = erinnerungFeld(() => v.erinnerungen, (l) => { v.erinnerungen = l; }, false);
 
     function folgetagPruefen() { folgetag.textContent = (beginn.value && ende.value && ende.value <= beginn.value) ? 'Endet am Folgetag.' : ''; }
     beginn.addEventListener('change', folgetagPruefen);
@@ -1019,18 +1194,7 @@
       })));
       farbname.textContent = FARBNAMEN[v.farbe || ''];
     }
-    function erinnerungenZeichnen() {
-      leeren(erinnerungen);
-      ERINNERUNGEN.forEach((e) => {
-        const an = v.erinnerungen.indexOf(e.wert) >= 0;
-        erinnerungen.appendChild(wahlKnopf(e.text, an, () => {
-          if (an) { v.erinnerungen = v.erinnerungen.filter((w) => w !== e.wert); } else { v.erinnerungen.push(e.wert); }
-          erinnerungenZeichnen();
-        }));
-      });
-    }
     farbenZeichnen();
-    erinnerungenZeichnen();
 
     ebeneZeigen([
       ebeneKopf(alt ? 'Vorlage bearbeiten' : 'Neue Vorlage', knopf('Zurück', vorlagenOeffnen)),
