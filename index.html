@@ -30,17 +30,21 @@
   .datum .wt { font-weight: 600; }
   .datum .rest { font-weight: 300; color: #77726a; }
 
-  /* Schulbusse */
-  .busse { margin-top: 14px; }
-  .busse .b { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; font-size: 22px; padding: 5px 0; text-align: left; }
-  .busse .n { font-weight: 600; width: 92px; }
-  .busse .l { font-size: 16px; font-weight: 700; background: #e9e5dc; border-radius: 6px; padding: 2px 8px; margin-right: 12px; position: relative; top: -2px; }
-  .busse .z { font-variant-numeric: tabular-nums; margin-right: 14px; }
-  .busse .s { font-weight: 600; }
-  .busse .s.ok { color: #2f7d32; }
-  .busse .s.spaet { color: #b45309; }
-  .busse .s.aus { color: #fff; background: #c62828; border-radius: 6px; padding: 1px 8px; }
-  .busse .s.grau { color: #9a948a; font-weight: 400; font-size: 18px; }
+  /* Schulbusse: Karte oben rechts neben der Uhr */
+  .kopf-zeile { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: space-between; justify-content: space-between; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+  .busse { background: #fff; border-radius: 22px; padding: 6px 8px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 6px 20px rgba(0, 0, 0, 0.05); margin-left: 20px; }
+  .busse:empty { display: none; }
+  .busse .b { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; width: 100%; text-align: left; padding: 9px 12px; border-radius: 16px; }
+  .busse .b + .b { border-top: 1px solid #f0ece4; border-radius: 0 0 16px 16px; }
+  .busse .n { font-size: 13px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #9a948a; width: 66px; }
+  .busse .l { font-size: 14px; font-weight: 700; color: #fff; background: #1d1d1b; border-radius: 7px; padding: 3px 7px; margin-right: 10px; }
+  .busse .z { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; margin-right: 12px; }
+  .busse .s { font-size: 15px; font-weight: 700; border-radius: 20px; padding: 4px 11px; margin-left: auto; white-space: nowrap; }
+  .busse .s.ok { color: #2f7d32; background: #e4f2e5; }
+  .busse .s.spaet { color: #a14a06; background: #fdebd5; }
+  .busse .s.aus { color: #fff; background: #c62828; }
+  .busse .s.grau { color: #9a948a; font-weight: 500; padding-left: 0; padding-right: 4px; }
+  .busse .b.ausfall .z { text-decoration: line-through; color: #9a948a; }
   .abfahrten .a { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; width: 100%; text-align: left; padding: 13px 14px; border-bottom: 1px solid #eee9df; font-size: 20px; }
   .abfahrten .a.aktiv { background: #1d1d1b; color: #fff; border-radius: 10px; }
   .abfahrten .a .z { width: 80px; font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -213,9 +217,11 @@
 </head>
 <body>
 <header class="kopf">
-  <div class="uhr" id="uhr"></div>
+  <div class="kopf-zeile">
+    <div class="uhr" id="uhr"></div>
+    <div class="busse" id="busse"></div>
+  </div>
   <div class="datum"><span class="wt" id="wochentag"></span> <span class="rest" id="datumRest"></span></div>
-  <div class="busse" id="busse"></div>
   <div class="stoerer" id="stoerer"></div>
 </header>
 <main id="inhalt"><p class="laden">Lade …</p></main>
@@ -595,7 +601,7 @@
 
   const BUS_AB = '06:00';
   const BUS_ABFRAGE_VON = '05:55';
-  const BUS_ABFRAGE_BIS = '10:00';
+  const BUS_ABFRAGE_BIS = '09:00';
   const WT_REIHE = [1, 2, 3, 4, 5, 6, 0];
 
   function busZeitfenster() {
@@ -603,13 +609,23 @@
     return z >= BUS_ABFRAGE_VON && z <= BUS_ABFRAGE_BIS;
   }
 
+  function busSichtbar(f, jetzt) {
+    const jetztMin = jetzt.getHours() * 60 + jetzt.getMinutes();
+    return !(f.weg || (f.status !== 'live' && jetztMin > minuten(f.plan) + 2));
+  }
+
   function busseLaden() {
     if (!zustand.bereit || !busZeitfenster()) { busseZeichnen(); return; }
+    // Sind heute schon alle Busse weg, muss der VBN nicht mehr gefragt werden
+    const jetzt = new Date();
+    if (zustand.busTag && gleicherTag(zustand.busTag, jetzt) && zustand.busFahrten && zeit(jetzt) >= BUS_AB &&
+        !zustand.busFahrten.some((f) => busSichtbar(f, jetzt))) { busseZeichnen(); return; }
     api({ aktion: 'busse' }).then((d) => {
       zustand.busse = d.busse || [];
       zustand.busFahrten = d.fahrten || [];
       zustand.busFrei = d.schulfrei || '';
       zustand.busSchluessel = !!d.schluessel;
+      zustand.busTag = new Date();
       busseZeichnen();
     }).catch(() => { busseZeichnen(); });
   }
@@ -634,15 +650,13 @@
     const jetzt = new Date();
     if (zeit(jetzt) < BUS_AB) { return; }
     zustand.busFahrten.forEach((f) => {
-      // Nach der Abfahrt verschwindet die Zeile (bei Ausfall erst nach der geplanten Zeit)
-      const planEnde = minuten(f.plan) + 2;
-      const jetztMin = jetzt.getHours() * 60 + jetzt.getMinutes();
-      if (f.weg || (f.status !== 'live' && jetztMin > planEnde)) { return; }
+      // Nach der Abfahrt verschwindet die Zeile (bei Ausfall nach der geplanten Zeit)
+      if (!busSichtbar(f, jetzt)) { return; }
       const st = busStatus(f);
-      ziel.appendChild(h('button', { type: 'button', class: 'b', onclick: () => busEinstellungen(f.id) },
+      ziel.appendChild(h('button', { type: 'button', class: 'b' + (f.status === 'ausfall' ? ' ausfall' : ''), onclick: () => busEinstellungen(f.id) },
         h('span', { class: 'n', text: f.name }),
         f.linie ? h('span', { class: 'l', text: f.linie }) : null,
-        h('span', { class: 'z', text: f.plan + ' Uhr' }),
+        h('span', { class: 'z', text: f.plan }),
         h('span', { class: 's ' + st.klasse, text: st.text })));
     });
   }
@@ -728,7 +742,7 @@
           if (b.tage.indexOf(tag) >= 0) { b.tage = b.tage.filter((x) => x !== tag); } else { b.tage.push(tag); }
           zeichnenEbene();
         })))),
-        h('p', { class: 'hinweis', text: 'In den Ferien und an Feiertagen in Niedersachsen werden die Busse nicht angezeigt.' }),
+        h('p', { class: 'hinweis', text: 'In den Ferien und an Feiertagen in Niedersachsen werden die Busse nicht angezeigt. Fahrplan- und Echtzeitdaten: VBN (CC BY-SA 4.0).' }),
         h('div', { class: 'knopfreihe' },
           knopf(zustand.busFrei === 'Heute ausgeblendet' ? 'Heute wieder anzeigen' : 'Heute keine Schule: ausblenden', (k) => {
             k.disabled = true;
