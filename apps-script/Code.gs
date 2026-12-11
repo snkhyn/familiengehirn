@@ -3,7 +3,7 @@
 // Geheimwort, Kalendername und Adresse für die Abfuhrtermine stehen in der Datei "Einstellungen.gs".
 // Diese Datei (Code.gs) kann bei Updates komplett ersetzt werden.
 
-var VERSION = '1.2';
+var VERSION = '1.3';
 
 // Googles Terminfarben (Nummer -> Farbwert wie im Google Kalender)
 var FARBEN = {
@@ -55,6 +55,8 @@ function doGet(e) {
     if (aktion === 'busHaltestellen') { return antwort_(busHaltestellen_(p.suche || '')); }
     if (aktion === 'busseSpeichern') { return antwort_(busseSpeichern_(JSON.parse(p.daten || '[]'))); }
     if (aktion === 'busHeuteAus') { return antwort_(busHeuteAus_(p.an === '1')); }
+    if (aktion === 'schule') { return antwort_(schule_(p.von, p.bis)); }
+    if (aktion === 'schuleMitbringen') { return antwort_(schuleMitbringenSpeichern_(JSON.parse(p.daten || '[]'))); }
 
     return antwort_({ ok: false, fehler: 'Unbekannte Aktion: ' + aktion });
   } catch (err) {

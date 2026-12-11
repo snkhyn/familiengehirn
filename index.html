@@ -201,6 +201,25 @@
   .abstand { -webkit-flex: 1; flex: 1; }
 
   /* ---------- Ebenen (Eintragen, Dienste, Einstellungen) ---------- */
+  /* ---------- Schule: Stundenplan ---------- */
+  .sp .tag { margin-top: 24px; }
+  .sp .tag h2 { font-size: 15px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(29, 27, 34, 0.55); margin: 0 0 4px; }
+  .sp .st { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; padding: 11px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.6); }
+  .sp .st .z { width: 118px; -webkit-flex-shrink: 0; flex-shrink: 0; font-size: 17px; color: rgba(29, 27, 34, 0.6); }
+  .sp .st .f { -webkit-flex: 1; flex: 1; font-size: 22px; line-height: 1.25; }
+  .sp .st .f .kl { display: block; font-size: 15px; font-weight: 300; color: rgba(29, 27, 34, 0.6); }
+  .sp .st .r { font-size: 16px; color: rgba(29, 27, 34, 0.55); margin-left: 12px; white-space: nowrap; }
+  .sp .st .m { font-size: 15px; font-weight: 700; border-radius: 18px; padding: 3px 11px; margin-left: 12px; white-space: nowrap; }
+  .sp .st .m.aus { color: #fff; background: #c62828; }
+  .sp .st .m.and { color: #8f3d00; background: rgba(255, 160, 60, 0.3); }
+  .sp .st.ausfall .f { text-decoration: line-through; color: rgba(29, 27, 34, 0.45); }
+  .sp .leer { font-size: 19px; color: rgba(29, 27, 34, 0.55); padding: 14px 0 0; font-weight: 300; }
+  .sp-kinder { display: -webkit-flex; display: flex; margin-top: 16px; }
+  .sp-kinder button { padding: 11px 20px; border-radius: 24px; font-size: 19px; background: rgba(255, 255, 255, 0.45); margin-right: 8px; }
+  .sp-kinder button.aktiv { background: rgba(255, 255, 255, 0.92); font-weight: 600; }
+  .sp-woche { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin-top: 14px; }
+  .sp-woche .t { -webkit-flex: 1; flex: 1; text-align: center; font-size: 20px; font-weight: 600; }
+
   .ebene { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; z-index: 10; }
   .ebene-innen { padding: 52px 40px 170px; }
   .ebene-kopf { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
@@ -296,7 +315,11 @@
   html.himmel-nacht .hinweis, html.himmel-nacht .feld > .label, html.himmel-nacht .vorlage .n, html.himmel-nacht .vorschau .z .u, html.himmel-nacht .liste .eintrag .rest,
   html.himmel-nacht .dl .d .b, html.himmel-nacht .farbname, html.himmel-nacht .abfahrten .a .r, html.himmel-nacht .knopf.leise, html.himmel-nacht .busse .s.grau, html.himmel-nacht .busse .b.ausfall .z { color: rgba(242, 239, 248, 0.6); }
   html.himmel-nacht .liste .eintrag .pfeil { color: rgba(242, 239, 248, 0.4); }
-  html.himmel-nacht .dl .d, html.himmel-nacht .zeile, html.himmel-nacht .liste .eintrag, html.himmel-nacht .vorschau .z, html.himmel-nacht .abfahrten .a, html.himmel-nacht .monat .zelle, html.himmel-nacht .auswahl .tag, html.himmel-nacht .busse .b + .b { border-color: rgba(255, 255, 255, 0.1); }
+  html.himmel-nacht .sp .tag h2, html.himmel-nacht .sp .st .z, html.himmel-nacht .sp .st .r,
+  html.himmel-nacht .sp .st .f .kl, html.himmel-nacht .sp .leer, html.himmel-nacht .sp .st.ausfall .f { color: rgba(242, 239, 248, 0.6); }
+  html.himmel-nacht .sp-kinder button { background: rgba(255, 255, 255, 0.12); }
+  html.himmel-nacht .sp-kinder button.aktiv { background: rgba(255, 255, 255, 0.22); }
+  html.himmel-nacht .sp .st, html.himmel-nacht .dl .d, html.himmel-nacht .zeile, html.himmel-nacht .liste .eintrag, html.himmel-nacht .vorschau .z, html.himmel-nacht .abfahrten .a, html.himmel-nacht .monat .zelle, html.himmel-nacht .auswahl .tag, html.himmel-nacht .busse .b + .b { border-color: rgba(255, 255, 255, 0.1); }
   html.himmel-nacht .zeile.naechster { background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 6px 18px rgba(0, 0, 0, 0.3); }
   html.himmel-nacht .zeile .bald { color: #ffb38a; }
   html.himmel-nacht .busse .l { background: #f2eff8; color: #0d0b16; }
@@ -376,6 +399,7 @@
   <button type="button" class="knopf leise" id="heuteKnopf" hidden>Heute</button>
   <div class="abstand"></div>
   <button type="button" class="knopf primaer" id="terminKnopf">Neuer Termin</button>
+  <button type="button" class="knopf" id="schuleKnopf" hidden>Schule</button>
   <button type="button" class="knopf" id="diensteKnopf">Dienste</button>
 </nav>
 <div id="ebene" class="ebene" hidden></div>
@@ -412,9 +436,9 @@
   const FARBREIHE = ['', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
   const AKTUALISIEREN_MS = 5 * 60 * 1000;
   const TAGE_FENSTER = 3;                   // so viele Tage stehen unter der Heute-Karte
-  const WISCH_SCHWELLE = 55;                // ab so vielen Pixeln gilt es als Wischen
+  const WISCH_SCHWELLE = 45;                // ab so vielen Pixeln gilt es als Wischen
   // Bei jeder Änderung hochzählen und genauso in version.txt eintragen
-  const SEITEN_VERSION = '2026-12-11e';
+  const SEITEN_VERSION = '2026-12-11g';
   const RUHE_ZURUECK_MS = 3 * 60 * 1000;    // ohne Berührung zurück zu "Heute"
   const RUHE_EBENE_MS = 10 * 60 * 1000;     // offene Eingaben schließen
   const RUHE_LEISTE_MS = 20 * 1000;         // dann blendet sich die Leiste unten aus
@@ -433,6 +457,10 @@
     zeichenNr: 0,
     bereit: false,
     heuteGezeigt: null,
+    schule: null,
+    spKind: '',
+    spWoche: null,
+    spCache: {},
     letzteBeruehrung: Date.now()
   };
 
@@ -692,6 +720,7 @@
       leeren(ziel);
       const st = stoererBauen(hinweiseFuer(liste, heute), true, false);
       if (st) { while (st.firstChild) { ziel.appendChild(st.firstChild); } }
+      schulStoerer().forEach((teil) => ziel.appendChild(teil));
     }).catch(() => { /* Fehler zeigt die Hauptansicht */ });
   }
   function infoText(t) {
@@ -784,15 +813,9 @@
   // ---------------------------------------------------------------------------
 
   function wischenEinrichten() {
-    const flaeche = $('inhalt');
+    // Bewusst ohne Mitziehen unter dem Finger: das Verschieben der Glasflächen
+    // ruckelt auf dem alten iPad. Erkannt wird das Wischen trotzdem.
     let x0 = 0, y0 = 0, laeuft = false, dx = 0;
-    function schieben(px, weich) {
-      const t = weich ? 'transform 0.18s ease-out' : '';
-      flaeche.style.webkitTransition = weich ? '-webkit-transform 0.18s ease-out' : '';
-      flaeche.style.transition = t;
-      flaeche.style.webkitTransform = px ? 'translateX(' + px + 'px)' : '';
-      flaeche.style.transform = px ? 'translateX(' + px + 'px)' : '';
-    }
     document.addEventListener('touchstart', (ev) => {
       laeuft = false;
       if (!$('ebene').hidden || !zustand.bereit || ev.touches.length !== 1) { return; }
@@ -800,25 +823,21 @@
       y0 = ev.touches[0].clientY;
       dx = 0;
       laeuft = true;
-      schieben(0, false);
     }, { passive: true });
     document.addEventListener('touchmove', (ev) => {
       if (!laeuft) { return; }
       const x = ev.touches[0].clientX, y = ev.touches[0].clientY;
-      // Senkrecht ist Scrollen, da halten wir uns raus
-      if (Math.abs(y - y0) > Math.abs(x - x0)) { laeuft = false; schieben(0, true); return; }
+      // Deutlich senkrecht heißt Scrollen, da halten wir uns raus
+      if (Math.abs(y - y0) > Math.abs(x - x0) * 1.3) { laeuft = false; return; }
       dx = x - x0;
-      if (Math.abs(dx) > 10) { ev.preventDefault(); }
-      schieben(dx > 0 ? Math.min(dx * 0.45, 70) : Math.max(dx * 0.45, -70), false);
+      if (Math.abs(dx) > 12) { ev.preventDefault(); }
     }, { passive: false });
-    function loslassen() {
+    document.addEventListener('touchend', () => {
       if (!laeuft) { return; }
       laeuft = false;
-      schieben(0, true);
       if (Math.abs(dx) >= WISCH_SCHWELLE) { blaettern(dx < 0 ? 1 : -1); }
-    }
-    document.addEventListener('touchend', loslassen, { passive: true });
-    document.addEventListener('touchcancel', () => { laeuft = false; schieben(0, true); }, { passive: true });
+    }, { passive: true });
+    document.addEventListener('touchcancel', () => { laeuft = false; }, { passive: true });
   }
 
   // Die Nachbarseiten still im Hintergrund holen, damit das Wischen ohne Warten geht
@@ -1048,6 +1067,251 @@
 
     zeichnenEbene();
     abfahrtenLaden();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Schule: Stundenplan, Ausfall und Vertretung, was mitzunehmen ist
+  // ---------------------------------------------------------------------------
+
+  const SCHULE_ABENDS_AB = 15;          // ab 15 Uhr zeigt der Störer schon den nächsten Tag
+  const SCHULE_INTERVALL_MS = 900000;   // alle 15 Minuten bei WebUntis nachsehen
+  const SCHULE_MAX_WOCHEN = 8;          // so weit lässt sich blättern
+  const ZUSTAND_WORT = {
+    aus: 'fällt aus', vertretung: 'Vertretung', verlegt: 'verlegt',
+    raum: 'anderer Raum', zusatz: 'zusätzlich', pruefung: 'Klausur'
+  };
+
+  function schuleLaden() {
+    if (!zustand.bereit) { return Promise.resolve(); }
+    const heute = tagBeginn(new Date());
+    return api({ aktion: 'schule', von: ymd(heute), bis: ymd(plusTage(heute, 1)) }).then((d) => {
+      zustand.schule = d;
+      $('schuleKnopf').hidden = !d.eingerichtet;
+      if ($('ebene').hidden) { kopfStoerer(); }
+    }).catch(() => { /* ohne Stundenplan läuft der Rest weiter */ });
+  }
+
+  // Tagsüber zählt heute, am Abend schon der nächste Tag: das Sportzeug muss vorher gepackt sein
+  function schulStoererTag() {
+    const jetzt = new Date();
+    return jetzt.getHours() >= SCHULE_ABENDS_AB ? plusTage(tagBeginn(jetzt), 1) : tagBeginn(jetzt);
+  }
+
+  // Welche Fächer stehen an und was muss dafür mit?
+  function mitbringenFuer(stunden, liste) {
+    const raus = [];
+    (liste || []).forEach((m) => {
+      const fach = String(m.fach || '').toLowerCase();
+      if (!fach) { return; }
+      const passt = stunden.some((s) => s.zustand !== 'aus' && (s.fach || '').toLowerCase().indexOf(fach) >= 0);
+      if (passt && raus.indexOf(m.text) < 0) { raus.push(m.text); }
+    });
+    return raus;
+  }
+
+  function aenderungsText(aender) {
+    if (aender.length > 2) { return aender.length + ' Änderungen'; }
+    return aender.map((s) => (s.fach || 'Stunde') + ' ' + (ZUSTAND_WORT[s.zustand] || s.zustand)).join(' · ');
+  }
+
+  function schulStoerer() {
+    const d = zustand.schule;
+    if (!d || !d.eingerichtet) { return []; }
+    const tag = ymd(schulStoererTag());
+    const wort = tag === ymd(tagBeginn(new Date())) ? 'Heute' : 'Morgen';
+    const teile = [];
+    (d.kinder || []).forEach((k) => {
+      const stunden = (k.stunden || []).filter((s) => s.datum === tag);
+      if (!stunden.length) { return; }
+      const aender = stunden.filter((s) => s.zustand !== 'normal');
+      if (aender.length) {
+        teile.push(schulChip(k.name + ' · ' + wort, aenderungsText(aender),
+          aender.some((s) => s.zustand === 'aus') ? '#d50000' : '#039be5', k.name));
+      }
+      const mit = mitbringenFuer(stunden, d.mitbringen);
+      if (mit.length) {
+        teile.push(schulChip(wort + ' mitnehmen · ' + k.name, mit.join(' + '), '#f6bf26', k.name));
+      }
+    });
+    return teile;
+  }
+
+  function schulChip(label, text, farbe, kind) {
+    return h('button', { type: 'button', class: 's', style: 'text-align:left', onclick: () => stundenplanOeffnen(kind) },
+      h('span', { class: 'l', style: 'color:' + farbe }, h('i', { style: 'background:' + farbe }), label),
+      h('span', { class: 't', text: text }));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Die Stundenplan-Ansicht
+  // ---------------------------------------------------------------------------
+
+  function schulKinder() { return ((zustand.schule || {}).kinder || []).map((k) => k.name); }
+
+  function stundenplanOeffnen(kind) {
+    const d = zustand.schule;
+    if (!d || !d.eingerichtet) { return; }
+    const namen = schulKinder();
+    if (!namen.length) { return; }
+    if (kind && namen.indexOf(kind) >= 0) { zustand.spKind = kind; }
+    if (namen.indexOf(zustand.spKind) < 0) { zustand.spKind = namen[0]; }
+    zustand.spWoche = wochenBeginn(schulStoererTag());
+    stundenplanZeichnen();
+  }
+
+  function spBlaettern(richtung) {
+    const neu = plusTage(zustand.spWoche, richtung * 7);
+    const heute = wochenBeginn(new Date());
+    const abstand = Math.round((neu.getTime() - heute.getTime()) / 604800000);
+    if (abstand < -SCHULE_MAX_WOCHEN || abstand > SCHULE_MAX_WOCHEN) { return; }
+    zustand.spWoche = neu;
+    stundenplanZeichnen();
+  }
+
+  function spWochenTitel(mo) {
+    const fr = plusTage(mo, 4);
+    const heute = wochenBeginn(new Date());
+    if (gleicherTag(mo, heute)) { return 'Diese Woche'; }
+    if (gleicherTag(mo, plusTage(heute, 7))) { return 'Nächste Woche'; }
+    return mo.getDate() + '. ' + (mo.getMonth() === fr.getMonth() ? '' : MONATE[mo.getMonth()] + ' ') +
+      '– ' + fr.getDate() + '. ' + MONATE[fr.getMonth()];
+  }
+
+  function stundenplanZeichnen() {
+    const namen = schulKinder();
+    const mo = zustand.spWoche;
+    const box = h('div', { class: 'sp' }, h('p', { class: 'laden', text: 'Lade …' }));
+    const inhalt = h('div', null,
+      ebeneKopf('Stundenplan', h('button', { type: 'button', class: 'knopf', onclick: ebeneSchliessen }, 'Fertig')),
+      namen.length > 1 ? h('div', { class: 'sp-kinder' }, namen.map((n) =>
+        h('button', { type: 'button', class: n === zustand.spKind ? 'aktiv' : '',
+          onclick: () => { zustand.spKind = n; stundenplanZeichnen(); } }, n))) : null,
+      h('div', { class: 'sp-woche' },
+        h('button', { type: 'button', class: 'knopf pfeil', style: 'margin-left:0', onclick: () => spBlaettern(-1) }, '‹'),
+        h('span', { class: 't', text: spWochenTitel(mo) }),
+        h('button', { type: 'button', class: 'knopf pfeil', onclick: () => spBlaettern(1) }, '›')),
+      box,
+      h('div', { style: 'margin-top:28px' },
+        knopf('Was mitnehmen?', () => mitbringenFormular(), null),
+        gleicherTag(mo, wochenBeginn(new Date())) ? null : knopf('Diese Woche', () => {
+          zustand.spWoche = wochenBeginn(new Date());
+          stundenplanZeichnen();
+        }, 'leise')));
+
+    ebeneZeigen(inhalt);
+    spWischenEinrichten(inhalt);
+
+    const woche = ymd(mo);
+    spLaden(mo).then((d) => {
+      if (!$('ebene').hidden && ymd(zustand.spWoche) === woche) {
+        leeren(box);
+        box.appendChild(spListe(d, zustand.spKind, mo));
+      }
+    }).catch((e) => {
+      if (!$('ebene').hidden && ymd(zustand.spWoche) === woche) {
+        leeren(box);
+        box.appendChild(h('p', { class: 'fehlertext', text: e.message }));
+      }
+    });
+  }
+
+  function spLaden(mo) {
+    const von = ymd(mo);
+    if (zustand.spCache[von]) { return Promise.resolve(zustand.spCache[von]); }
+    return api({ aktion: 'schule', von: von, bis: ymd(plusTage(mo, 6)) }).then((d) => {
+      zustand.spCache[von] = d;
+      return d;
+    });
+  }
+
+  function spListe(d, kindName, mo) {
+    const kind = (d.kinder || []).filter((k) => k.name === kindName)[0];
+    if (!kind) { return h('p', { class: 'leer', text: 'Für ' + kindName + ' liegt kein Stundenplan vor.' }); }
+    if (kind.fehler) { return h('p', { class: 'fehlertext', text: kind.fehler }); }
+    const box = h('div');
+    let leer = true;
+    for (let i = 0; i < 5; i++) {
+      const tag = plusTage(mo, i);
+      const stunden = (kind.stunden || []).filter((s) => s.datum === ymd(tag));
+      if (!stunden.length) { continue; }
+      leer = false;
+      box.appendChild(h('div', { class: 'tag' },
+        h('h2', { text: WT_LANG[tag.getDay()] + ', ' + datumKurz(tag) }),
+        stunden.map(spZeile)));
+    }
+    if (leer) { box.appendChild(h('p', { class: 'leer', text: 'In dieser Woche ist kein Unterricht eingetragen.' })); }
+    return box;
+  }
+
+  function spZeile(s) {
+    const marke = s.zustand === 'aus' ? { text: 'fällt aus', klasse: 'aus' }
+      : (s.zustand === 'normal' ? null : { text: ZUSTAND_WORT[s.zustand] || s.zustand, klasse: 'and' });
+    return h('div', { class: 'st' + (s.zustand === 'aus' ? ' ausfall' : '') },
+      h('span', { class: 'z', text: s.von + '–' + s.bis }),
+      h('span', { class: 'f' }, s.fach || 'Unterricht',
+        s.text ? h('span', { class: 'kl', text: s.text }) : null),
+      s.raum ? h('span', { class: 'r', text: s.raum }) : null,
+      s.lehrer ? h('span', { class: 'r', text: s.lehrer }) : null,
+      marke ? h('span', { class: 'm ' + marke.klasse, text: marke.text }) : null);
+  }
+
+  // Wischen in der Stundenplan-Ansicht: eine Woche weiter oder zurück
+  function spWischenEinrichten(el) {
+    let x0 = 0, y0 = 0, dx = 0, laeuft = false;
+    el.addEventListener('touchstart', (ev) => {
+      if (ev.touches.length !== 1) { laeuft = false; return; }
+      x0 = ev.touches[0].clientX; y0 = ev.touches[0].clientY; dx = 0; laeuft = true;
+    }, { passive: true });
+    el.addEventListener('touchmove', (ev) => {
+      if (!laeuft) { return; }
+      const x = ev.touches[0].clientX, y = ev.touches[0].clientY;
+      if (Math.abs(y - y0) > Math.abs(x - x0) * 1.3) { laeuft = false; return; }
+      dx = x - x0;
+      if (Math.abs(dx) > 12) { ev.preventDefault(); }
+    }, { passive: false });
+    el.addEventListener('touchend', () => {
+      if (laeuft && Math.abs(dx) > WISCH_SCHWELLE) { spBlaettern(dx < 0 ? 1 : -1); }
+      laeuft = false;
+    }, { passive: true });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Einstellung: welches Fach braucht was?
+  // ---------------------------------------------------------------------------
+
+  function mitbringenFormular() {
+    const liste = JSON.parse(JSON.stringify(((zustand.schule || {}).mitbringen) || []));
+    const box = h('div');
+    function zeilen() {
+      leeren(box);
+      liste.forEach((m, i) => {
+        box.appendChild(h('div', { class: 'zwei' },
+          feld('Fach', h('input', { type: 'text', value: m.fach, placeholder: 'Sport',
+            oninput: (ev) => { liste[i].fach = ev.target.value; } })),
+          feld('Mitnehmen', h('input', { type: 'text', value: m.text, placeholder: 'Sportzeug',
+            oninput: (ev) => { liste[i].text = ev.target.value; } })),
+          h('div', { class: 'feld' }, h('span', { class: 'label', text: ' ' }),
+            knopf('Löschen', () => { liste.splice(i, 1); zeilen(); }, 'gefahr'))));
+      });
+      box.appendChild(knopf('Zeile hinzufügen', () => { liste.push({ fach: '', text: '' }); zeilen(); }, 'leise'));
+    }
+    zeilen();
+
+    ebeneZeigen(h('div', null,
+      ebeneKopf('Was mitnehmen?', null),
+      h('p', { class: 'hinweis', text: 'Steht das Fach am nächsten Tag auf dem Plan, erscheint am Abend vorher ein Hinweis auf der Startseite. Ein Teil des Fachnamens reicht, zum Beispiel "Schwimm".' }),
+      box,
+      h('div', { style: 'margin-top:28px' },
+        knopf('Speichern', (k) => {
+          k.disabled = true;
+          api({ aktion: 'schuleMitbringen', daten: JSON.stringify(liste) }).then((d) => {
+            if (zustand.schule) { zustand.schule.mitbringen = d.mitbringen; }
+            Object.keys(zustand.spCache).forEach((w) => { zustand.spCache[w].mitbringen = d.mitbringen; });
+            meldung('Gespeichert.');
+            stundenplanZeichnen();
+          }).catch((e) => { k.disabled = false; meldung('Fehler: ' + e.message, null, 8000); });
+        }, 'primaer'),
+        knopf('Zurück', () => stundenplanZeichnen()))));
   }
 
   // ---------------------------------------------------------------------------
@@ -1923,6 +2187,7 @@
       zustand.bereit = true;
       zeichnen();
       busseLaden();
+      schuleLaden();
     }).catch(fehlerZeigen);
   }
 
@@ -1940,6 +2205,7 @@
   $('heuteKnopf').addEventListener('click', zuHeute);
   $('terminKnopf').addEventListener('click', () => { if (zustand.bereit) { terminOeffnen(); } });
   $('diensteKnopf').addEventListener('click', () => { if (zustand.bereit) { diensteOeffnen(); } });
+  $('schuleKnopf').addEventListener('click', () => { if (zustand.bereit) { stundenplanOeffnen(''); } });
   ['touchstart', 'mousedown', 'keydown'].forEach((art) => {
     document.addEventListener(art, () => { zustand.letzteBeruehrung = Date.now(); htmlKlasse('ruhe', false); }, true);
   });
@@ -1960,6 +2226,7 @@
   uhrStellen();
   setInterval(uhrStellen, 15000);
   setInterval(busseLaden, 60000);
+  setInterval(schuleLaden, SCHULE_INTERVALL_MS);
   setInterval(ruhePruefen, 30000);
   setInterval(leistePruefen, 5000);
   setInterval(aktualisieren, AKTUALISIEREN_MS);
