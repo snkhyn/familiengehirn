@@ -411,8 +411,10 @@
   };
   const FARBREIHE = ['', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
   const AKTUALISIEREN_MS = 5 * 60 * 1000;
+  const TAGE_FENSTER = 3;                   // so viele Tage stehen unter der Heute-Karte
+  const WISCH_SCHWELLE = 55;                // ab so vielen Pixeln gilt es als Wischen
   // Bei jeder Änderung hochzählen und genauso in version.txt eintragen
-  const SEITEN_VERSION = '2026-12-11d';
+  const SEITEN_VERSION = '2026-12-11e';
   const RUHE_ZURUECK_MS = 3 * 60 * 1000;    // ohne Berührung zurück zu "Heute"
   const RUHE_EBENE_MS = 10 * 60 * 1000;     // offene Eingaben schließen
   const RUHE_LEISTE_MS = 20 * 1000;         // dann blendet sich die Leiste unten aus
@@ -742,7 +744,7 @@
   function istAktuell() {
     const heute = tagBeginn(new Date());
     const d = zustand.datum;
-    if (zustand.ansicht === 'tag') { return gleicherTag(d, heute); }
+    if (zustand.ansicht === 'tag') { return gleicherTag(d, plusTage(heute, 1)); }
     if (zustand.ansicht === 'woche') { return gleicherTag(wochenBeginn(d), wochenBeginn(heute)); }
     return d.getFullYear() === heute.getFullYear() && d.getMonth() === heute.getMonth();
   }
@@ -757,7 +759,7 @@
 
   function blaettern(richtung) {
     const d = zustand.datum;
-    if (zustand.ansicht === 'tag') { zustand.datum = plusTage(d, richtung); }
+    if (zustand.ansicht === 'tag') { zustand.datum = plusTage(d, TAGE_FENSTER * richtung); }
     else if (zustand.ansicht === 'woche') { zustand.datum = plusTage(d, 7 * richtung); }
     else { zustand.datum = new Date(d.getFullYear(), d.getMonth() + richtung, 1); }
     zeichnen();
@@ -765,14 +767,92 @@
 
   function zuHeute() {
     zustand.ansicht = 'tag';
-    zustand.datum = tagBeginn(new Date());
+    zustand.datum = plusTage(tagBeginn(new Date()), 1);
     zeichnen();
   }
 
+  // Die Heute-Karte steht immer oben, darunter beginnen die Tage beim angetippten Tag
   function zuTag(d) {
+    const heute = tagBeginn(new Date());
     zustand.ansicht = 'tag';
-    zustand.datum = tagBeginn(d);
+    zustand.datum = gleicherTag(d, heute) ? plusTage(heute, 1) : tagBeginn(d);
     zeichnen();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Wischen: eine Seite vor, eine zurück
+  // ---------------------------------------------------------------------------
+
+  function wischenEinrichten() {
+    const flaeche = $('inhalt');
+    let x0 = 0, y0 = 0, laeuft = false, dx = 0;
+    function schieben(px, weich) {
+      const t = weich ? 'transform 0.18s ease-out' : '';
+      flaeche.style.webkitTransition = weich ? '-webkit-transform 0.18s ease-out' : '';
+      flaeche.style.transition = t;
+      flaeche.style.webkitTransform = px ? 'translateX(' + px + 'px)' : '';
+      flaeche.style.transform = px ? 'translateX(' + px + 'px)' : '';
+    }
+    document.addEventListener('touchstart', (ev) => {
+      laeuft = false;
+      if (!$('ebene').hidden || !zustand.bereit || ev.touches.length !== 1) { return; }
+      x0 = ev.touches[0].clientX;
+      y0 = ev.touches[0].clientY;
+      dx = 0;
+      laeuft = true;
+      schieben(0, false);
+    }, { passive: true });
+    document.addEventListener('touchmove', (ev) => {
+      if (!laeuft) { return; }
+      const x = ev.touches[0].clientX, y = ev.touches[0].clientY;
+      // Senkrecht ist Scrollen, da halten wir uns raus
+      if (Math.abs(y - y0) > Math.abs(x - x0)) { laeuft = false; schieben(0, true); return; }
+      dx = x - x0;
+      if (Math.abs(dx) > 10) { ev.preventDefault(); }
+      schieben(dx > 0 ? Math.min(dx * 0.45, 70) : Math.max(dx * 0.45, -70), false);
+    }, { passive: false });
+    function loslassen() {
+      if (!laeuft) { return; }
+      laeuft = false;
+      schieben(0, true);
+      if (Math.abs(dx) >= WISCH_SCHWELLE) { blaettern(dx < 0 ? 1 : -1); }
+    }
+    document.addEventListener('touchend', loslassen, { passive: true });
+    document.addEventListener('touchcancel', () => { laeuft = false; schieben(0, true); }, { passive: true });
+  }
+
+  // Die Nachbarseiten still im Hintergrund holen, damit das Wischen ohne Warten geht
+  function vorausladen() {
+    if (!zustand.bereit || !$('ebene').hidden || document.hidden) { return; }
+    const d = zustand.datum;
+    const bereiche = [];
+    if (zustand.ansicht === 'tag') {
+      [-TAGE_FENSTER, TAGE_FENSTER].forEach((v) => {
+        const b = tagBereich(plusTage(d, v));
+        b.bereiche.forEach((x) => bereiche.push(x));
+      });
+    } else if (zustand.ansicht === 'woche') {
+      [-7, 7].forEach((v) => { const a = wochenBeginn(plusTage(d, v)); bereiche.push([a, plusTage(a, 8)]); });
+    } else {
+      [-1, 1].forEach((v) => {
+        const a = wochenBeginn(new Date(d.getFullYear(), d.getMonth() + v, 1));
+        bereiche.push([a, plusTage(a, 42)]);
+      });
+    }
+    bereiche.forEach((b) => { termineLaden(b[0], b[1]).catch(() => { /* still bleiben */ }); });
+  }
+
+  // Welche Zeiträume die Tagesansicht braucht: heute plus das Fenster darunter
+  function tagBereich(fenster) {
+    const heute = tagBeginn(new Date());
+    const stdVon = heute, stdBis = plusTage(heute, 5);
+    const fensterEnde = plusTage(fenster, TAGE_FENSTER);
+    const von = fenster < stdVon ? fenster : stdVon;
+    const bis = fensterEnde > stdBis ? fensterEnde : stdBis;
+    if ((bis.getTime() - von.getTime()) / 86400000 > 40) {
+      return { getrennt: true, bereiche: [[stdVon, stdBis], [fenster, fensterEnde]] };
+    }
+    return { getrennt: false, bereiche: [[von, bis]] };
   }
 
   function ruhePruefen() {
@@ -988,6 +1068,8 @@
       leeren(ziel);
       ziel.appendChild(knoten);
       kopfStoerer();
+      clearTimeout(zustand.vorausTimer);
+      zustand.vorausTimer = setTimeout(vorausladen, 900);
     }).catch((e) => {
       if (nr !== zustand.zeichenNr) { return; }
       fehlerZeigen(e);
@@ -1039,42 +1121,41 @@
   }
 
   function tagBauen() {
-    const tag = zustand.datum;
-    const tageVoraus = 3;
-    return termineLaden(tag, plusTage(tag, 2 + tageVoraus)).then((liste) => {
-      const jetzt = new Date();
-      const heute = tagBeginn(jetzt);
-      const istHeute = gleicherTag(tag, heute);
-      zustand.heuteGezeigt = istHeute ? heute : null;
-      const termine = termineAmTag(liste, tag).filter(inListe);
-      zustand.naechster = istHeute ? termine.filter((t) => !ueberTag(t, tag) && t.ende > jetzt)[0] : null;
-      const teile = [];
-      if (!istHeute) {
-        teile.push(h('div', { class: 'titelzeile', text: WT_LANG[tag.getDay()] + ', ' + datumOhneTag(tag) }));
-        teile.push(stoererBauen(hinweiseFuer(liste, tag), false, true));
-      }
-      const karte = [h('div', { class: 'abschnitt', text: istHeute ? 'Heute' : 'An diesem Tag' })];
-      if (!termine.length) {
-        karte.push(h('p', { class: 'leer', text: istHeute ? 'Heute steht nichts an.' : 'Keine Termine.' }));
-      }
-      karte.push(termine.map((t) => zeileBauen(t, tag, false)));
-      if (istHeute && !zustand.naechster && termine.some((t) => !ueberTag(t, tag))) {
+    const jetzt = new Date();
+    const heute = tagBeginn(jetzt);
+    const fenster = zustand.datum;
+    const b = tagBereich(fenster);
+    const laden = b.getrennt
+      ? Promise.all([termineLaden(b.bereiche[0][0], b.bereiche[0][1]), termineLaden(b.bereiche[1][0], b.bereiche[1][1])])
+      : termineLaden(b.bereiche[0][0], b.bereiche[0][1]).then((l) => [l, l]);
+    return laden.then((listen) => {
+      const heuteListe = listen[0], fensterListe = listen[1];
+      zustand.heuteGezeigt = heute;
+
+      // Heute steht immer oben
+      const termine = termineAmTag(heuteListe, heute).filter(inListe);
+      zustand.naechster = termine.filter((t) => !ueberTag(t, heute) && t.ende > jetzt)[0];
+      const karte = [h('div', { class: 'abschnitt', text: 'Heute' })];
+      if (!termine.length) { karte.push(h('p', { class: 'leer', text: 'Heute steht nichts an.' })); }
+      karte.push(termine.map((t) => zeileBauen(t, heute, false)));
+      if (!zustand.naechster && termine.some((t) => !ueberTag(t, heute))) {
         karte.push(h('p', { class: 'leer', text: 'Nichts mehr für heute.' }));
       }
-      teile.push(h('div', { class: 'karte' }, karte));
+      const teile = [h('div', { class: 'karte' }, karte)];
 
-      // Die nächsten drei Tage als Karten nebeneinander
+      // Darunter das Fenster, das sich wischen lässt
       const MAX_JE_TAG = 5;
       const karten = [];
-      for (let i = 1; i <= tageVoraus; i++) {
-        const d = plusTage(tag, i);
-        const tt = termineAmTag(liste, d).filter(inListe);
+      for (let i = 0; i < TAGE_FENSTER; i++) {
+        const d = plusTage(fenster, i);
+        const tt = termineAmTag(fensterListe, d).filter(inListe);
         let name = WT_LANG[d.getDay()];
-        if (gleicherTag(d, plusTage(heute, 1))) { name = 'Morgen'; }
+        if (gleicherTag(d, heute)) { name = 'Heute'; }
+        else if (gleicherTag(d, plusTage(heute, 1))) { name = 'Morgen'; }
         else if (gleicherTag(d, plusTage(heute, 2))) { name = 'Übermorgen'; }
         karten.push(h('div', { class: 'tk' },
           h('div', { class: 'tagkopf' }, name + ' ', h('span', { class: 'rest', text: kurzDatum(d).slice(4) })),
-          hinweisTags(hinweiseFuer(liste, d)),
+          hinweisTags(hinweiseFuer(fensterListe, d)),
           tt.length ? tt.slice(0, MAX_JE_TAG).map((t) => {
             const z = zeileBauen(t, d, true);
             z.querySelector('.was').style.borderLeftColor = balkenFarbe(t.farbe);
@@ -1874,6 +1955,8 @@
   });
 
   zustand.key = schluesselHolen();
+  zustand.datum = plusTage(tagBeginn(new Date()), 1);
+  wischenEinrichten();
   uhrStellen();
   setInterval(uhrStellen, 15000);
   setInterval(busseLaden, 60000);
