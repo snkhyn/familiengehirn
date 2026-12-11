@@ -1,63 +1,285 @@
 // ---------------------------------------------------------------------------
-// WebUntis: erst einmal nur prüfen, ob der Stundenplan überhaupt abrufbar ist.
+// WebUntis: Stundenpläne der Kinder, Ausfall und Vertretung.
 //
-// In "Einstellungen.gs" ganz unten ergänzen:
+// In "Einstellungen.gs" ganz unten:
 //
 //   var UNTIS_SERVER   = 'gymnasium-osterholz-scharmbeck.webuntis.com';
-//   var UNTIS_SCHULE   = '';          // leer lassen, der Test sucht den Namen selbst
+//   var UNTIS_SCHULE   = '';          // leer lassen, der Schulname kommt aus der Adresse
 //   var UNTIS_NACHNAME = 'Hayen';     // Nachname der Kinder, so wie er in der Schule steht
 //   var UNTIS_KINDER = [
 //     { name: 'Tammo', benutzer: 'BENUTZERNAME', passwort: 'PASSWORT' },
 //     { name: 'Meta',  benutzer: 'BENUTZERNAME', passwort: 'PASSWORT' }
 //   ];
 //
-// Dann oben die Funktion "untisTest" auswählen und auf "Ausführen" klicken.
+// Abgerufen wird der Wochenplan, so wie ihn die WebUntis-Seite selbst anzeigt.
+// Namen von Fächern, Räumen und Lehrkräften kommen dabei mit, es müssen also
+// keine schulweiten Listen geholt werden.
 //
-// Dieser Test schreibt nur ins Protokoll. Er trägt nichts ein und ändert nichts.
-// Namen fremder Kinder landen nicht im Protokoll: gesucht wird nur nach UNTIS_NACHNAME.
+// Geschrieben wird bei WebUntis nichts, nur gelesen.
 // ---------------------------------------------------------------------------
 
-var UNTIS_KUNDE = 'Familiengehirn';   // Name, mit dem wir uns bei WebUntis melden
-var UNTIS_TAGE = 7;                   // so viele Tage voraus wird im Test abgefragt
+var UNTIS_KUNDE = 'Familiengehirn';     // Name, mit dem wir uns bei WebUntis melden
+var UNTIS_WOCHE_CACHE = 1500;           // Wochenplan 25 Minuten zwischenspeichern
+var UNTIS_SITZUNG_CACHE = 900;          // Anmeldung 15 Minuten weiterbenutzen
+var UNTIS_SPERRE_CACHE = 21600;         // nach falschem Passwort 6 Stunden Ruhe
+var UNTIS_MAX_WOCHEN = 8;
+var UNTIS_MITBRINGEN = 'untisMitbringen';
+var UNTIS_KENNUNGEN = 'untisKennungen';
 
-function untisTest() {
-  var server = typeof UNTIS_SERVER !== 'undefined' ? String(UNTIS_SERVER || '') : '';
-  var kinder = typeof UNTIS_KINDER !== 'undefined' ? UNTIS_KINDER : null;
-  if (!server || !kinder || !kinder.length) {
-    Logger.log('In "Einstellungen.gs" fehlen UNTIS_SERVER und UNTIS_KINDER. Siehe oben in dieser Datei.');
-    return;
+// Was muss zu welchem Fach mit? Wird in der App gepflegt.
+var UNTIS_MITBRINGEN_START = [
+  { fach: 'Sport', text: 'Sportzeug' },
+  { fach: 'Schwimm', text: 'Badesachen' }
+];
+
+// ---------------------------------------------------------------------------
+// Das, was die App abfragt
+// ---------------------------------------------------------------------------
+
+function schule_(von, bis) {
+  var mitbringen = mitbringenLesen_();
+  var kinder = untisKinderListe_();
+  if (!kinder.length) {
+    return { ok: true, eingerichtet: false, kinder: [], mitbringen: mitbringen };
   }
-  server = server.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-  var namen = untisSchulnamen_(server);
-  Logger.log('Server: ' + server);
-  if (!untisNachname_()) {
-    Logger.log('Hinweis: UNTIS_NACHNAME fehlt in "Einstellungen.gs". Die Schülerliste wird dann nicht durchsucht.');
+  var a = untisTagAus_(von) || untisHeute_();
+  var b = untisTagAus_(bis) || a;
+  if (b.getTime() < a.getTime()) { b = a; }
+
+  var ergebnis = kinder.map(function (kind) {
+    try {
+      return { name: kind.name, stunden: untisStunden_(kind, a, b) };
+    } catch (err) {
+      return { name: kind.name, stunden: [], fehler: untisFehlerText_(err && err.message) };
+    }
+  });
+  return { ok: true, eingerichtet: true, kinder: ergebnis, mitbringen: mitbringen };
+}
+
+function schuleMitbringenSpeichern_(liste) {
+  var sauber = (liste || []).map(function (x) {
+    return { fach: String(x.fach || '').trim(), text: String(x.text || '').trim() };
+  }).filter(function (x) { return x.fach && x.text; }).slice(0, 20);
+  PropertiesService.getScriptProperties().setProperty(UNTIS_MITBRINGEN, JSON.stringify(sauber));
+  return { ok: true, mitbringen: sauber };
+}
+
+function mitbringenLesen_() {
+  var roh = PropertiesService.getScriptProperties().getProperty(UNTIS_MITBRINGEN);
+  if (roh === null) { return UNTIS_MITBRINGEN_START; }
+  try { return JSON.parse(roh) || []; } catch (err) { return []; }
+}
+
+// ---------------------------------------------------------------------------
+// Stunden holen
+// ---------------------------------------------------------------------------
+
+function untisStunden_(kind, a, b) {
+  var alle = [];
+  var woche = untisMontag_(a);
+  var letzte = untisMontag_(b);
+  var zaehler = 0;
+  while (woche.getTime() <= letzte.getTime() && zaehler < UNTIS_MAX_WOCHEN) {
+    alle = alle.concat(untisWocheGespeichert_(kind, woche));
+    woche = new Date(woche.getFullYear(), woche.getMonth(), woche.getDate() + 7);
+    zaehler++;
+  }
+  var vonText = untisIso_(a);
+  var bisText = untisIso_(b);
+  return alle.filter(function (s) { return s.datum >= vonText && s.datum <= bisText; });
+}
+
+function untisWocheGespeichert_(kind, montag) {
+  var cache = CacheService.getScriptCache();
+  var schl = 'untis_w_' + untisSchluessel_(kind.benutzer) + '_' + untisIso_(montag);
+  var roh = cache.get(schl);
+  if (roh) {
+    try { return JSON.parse(roh); } catch (err) { /* abgelaufen, neu holen */ }
+  }
+  var liste = untisMitSitzung_(kind, function (sitzung) {
+    return untisWoche_(sitzung, untisKennung_(sitzung, kind), montag);
+  });
+  try { cache.put(schl, JSON.stringify(liste), UNTIS_WOCHE_CACHE); } catch (err) { /* zu groß, egal */ }
+  return liste;
+}
+
+// Holt den Wochenplan und macht daraus eine einfache Liste
+function untisWoche_(sitzung, id, montag) {
+  var a = untisHolen_(sitzung, '/WebUntis/api/public/timetable/weekly/data' +
+    '?elementType=5&elementId=' + encodeURIComponent(id) +
+    '&date=' + untisIso_(montag) + '&formatId=1');
+  return untisStundenAus_(a.daten);
+}
+
+function untisStundenAus_(daten) {
+  var d = daten && daten.data && daten.data.result && daten.data.result.data;
+  if (!d) { throw new Error('WebUntis antwortet anders als erwartet.'); }
+
+  var namen = {};
+  (d.elements || []).forEach(function (e) {
+    if (!e || !e.id) { return; }
+    var roh = e.longName || e.displayname || e.name || '';
+    // Lehrkräfte kommen als Kürzel ("SEE"), die bleiben, wie sie sind
+    namen[e.type + '/' + e.id] = Number(e.type) === 2 ? String(roh).trim() : untisSchoen_(roh);
+  });
+  function teile(stunde, typ) {
+    return (stunde.elements || []).filter(function (e) { return Number(e.type) === typ; })
+      .map(function (e) { return namen[typ + '/' + e.id] || ''; })
+      .filter(function (x) { return x; }).join(', ');
   }
 
-  kinder.forEach(function (kind) {
-    Logger.log('');
-    Logger.log('--- ' + kind.name + ' ---');
-    var sitzung = null;
-    for (var i = 0; i < namen.length && !sitzung; i++) {
+  var roh = [];
+  var topf = d.elementPeriods || {};
+  Object.keys(topf).forEach(function (s) {
+    if (Array.isArray(topf[s])) { roh = roh.concat(topf[s]); }
+  });
+
+  var liste = [];
+  roh.forEach(function (p) {
+    var zustand = untisZustand_(p.cellState);
+    if (zustand === 'frei') { return; }
+    liste.push({
+      datum: untisIsoAusZahl_(p.date),
+      von: untisUhrzeit_(p.startTime),
+      bis: untisUhrzeit_(p.endTime),
+      fach: teile(p, 3),
+      raum: teile(p, 4),
+      lehrer: teile(p, 2),
+      zustand: zustand,
+      text: [p.substText, p.lessonText, p.periodText].filter(function (x) { return x; }).join(' · ')
+    });
+  });
+  liste.sort(function (x, y) {
+    return (x.datum + x.von) < (y.datum + y.von) ? -1 : 1;
+  });
+  return liste;
+}
+
+function untisZustand_(roh) {
+  var s = String(roh || '').toUpperCase();
+  if (s === 'CANCEL' || s === 'EXAM_CANCEL') { return 'aus'; }
+  if (s === 'SUBSTITUTION') { return 'vertretung'; }
+  if (s === 'ROOMSUBSTITUTION') { return 'raum'; }
+  if (s === 'ADDITIONAL') { return 'zusatz'; }
+  if (s === 'SHIFT') { return 'verlegt'; }
+  if (s === 'EXAM') { return 'pruefung'; }
+  if (s === 'FREE') { return 'frei'; }
+  return 'normal';
+}
+
+// Die Schule schreibt Fächer groß. "DEUTSCH" wird zu "Deutsch".
+// Kurze Namen sind Kürzel wie "TH1" oder "06.5" und bleiben unverändert.
+function untisSchoen_(text) {
+  var s = String(text || '').trim();
+  if (s.length < 5 || s !== s.toUpperCase()) { return s; }
+  return s.toLowerCase().replace(/(^|[\s\-\/.])([a-zäöüß])/g, function (ganz, vor, buchstabe) {
+    return vor + buchstabe.toUpperCase();
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Anmeldung und Kennung des Kindes
+// ---------------------------------------------------------------------------
+
+// Führt etwas mit einer angemeldeten Sitzung aus. Läuft die Sitzung ab, einmal neu anmelden.
+function untisMitSitzung_(kind, fn) {
+  try {
+    return fn(untisSitzung_(kind, false));
+  } catch (err) {
+    if (untisZugangFalsch_(err && err.message)) { throw err; }
+    return fn(untisSitzung_(kind, true));
+  }
+}
+
+function untisSitzung_(kind, frisch) {
+  var cache = CacheService.getScriptCache();
+  var kurz = untisSchluessel_(kind.benutzer);
+  var server = untisServerName_();
+  if (!frisch) {
+    var roh = cache.get('untis_a_' + kurz);
+    if (roh) {
       try {
-        sitzung = untisAnmelden_(server, namen[i], kind.benutzer, kind.passwort);
-        Logger.log('Anmeldung hat geklappt. Schulname: "' + namen[i] + '"' +
-          ', Art: ' + untisArt_(sitzung.personType) + ', Nummer: ' + sitzung.personId);
-      } catch (err) {
-        Logger.log('Schulname "' + namen[i] + '": ' + err.message);
-        // Stimmen Benutzername oder Passwort nicht, hören wir sofort auf:
-        // mehrere Fehlversuche hintereinander können das Konto sperren.
-        if (untisZugangFalsch_(err.message)) {
-          Logger.log('Benutzername oder Passwort stimmt nicht. Weitere Versuche könnten das Konto sperren, daher Abbruch.');
-          break;
-        }
+        var alt = JSON.parse(roh);
+        alt.server = server;
+        return alt;
+      } catch (err) { /* neu anmelden */ }
+    }
+  }
+  if (cache.get('untis_sperre_' + kurz)) {
+    throw new Error('bad credentials');
+  }
+
+  var namen = untisSchulnamen_(server);
+  var letzterFehler = 'WebUntis antwortet nicht.';
+  for (var i = 0; i < namen.length; i++) {
+    try {
+      var sitzung = untisAnmelden_(server, namen[i], kind.benutzer, kind.passwort);
+      cache.put('untis_a_' + kurz, JSON.stringify({
+        schule: sitzung.schule, kekse: sitzung.kekse, personId: sitzung.personId, personType: sitzung.personType
+      }), UNTIS_SITZUNG_CACHE);
+      return sitzung;
+    } catch (err) {
+      letzterFehler = err && err.message;
+      // Falsches Passwort: nicht weiter probieren, sonst sperrt WebUntis das Konto.
+      if (untisZugangFalsch_(letzterFehler)) {
+        cache.put('untis_sperre_' + kurz, '1', UNTIS_SPERRE_CACHE);
+        throw new Error('bad credentials');
       }
     }
-    if (!sitzung) { Logger.log('Keine Anmeldung möglich.'); return; }
+  }
+  throw new Error(letzterFehler);
+}
 
-    untisWegeSuchen_(sitzung, kind);
-    untisAbmelden_(sitzung);
-  });
+// Die Schülernummer des Kindes. Einmal gefunden, bleibt sie gespeichert.
+function untisKennung_(sitzung, kind) {
+  var props = PropertiesService.getScriptProperties();
+  var karte = {};
+  try { karte = JSON.parse(props.getProperty(UNTIS_KENNUNGEN) || '{}'); } catch (err) { karte = {}; }
+  if (karte[kind.name]) { return karte[kind.name]; }
+
+  var id = null;
+  // Die Auswahlliste der Stundenplan-Seite. Bei einem Elternzugang steht dort das eigene Kind.
+  try {
+    var liste = untisElemente_(untisHolen_(sitzung, '/WebUntis/api/public/timetable/weekly/pageconfig?type=5').daten);
+    if (liste.length === 1) {
+      id = liste[0].id;
+    } else {
+      liste.forEach(function (e) {
+        if (!id && String(e.name || '').toLowerCase().indexOf(String(kind.name).toLowerCase()) >= 0) { id = e.id; }
+      });
+    }
+  } catch (err) { /* nächster Weg */ }
+
+  // Ersatzweise über den Namen suchen
+  if (!id && untisNachname_()) {
+    try {
+      id = untisRufen_(sitzung, 'getPersonId', {
+        type: 5, sn: untisNachname_(), fn: kind.name, dob: 0
+      }).ergebnis || null;
+    } catch (err) { /* nichts gefunden */ }
+  }
+
+  if (!id) { throw new Error('Die Schülernummer von ' + kind.name + ' ist nicht zu finden.'); }
+  karte[kind.name] = id;
+  props.setProperty(UNTIS_KENNUNGEN, JSON.stringify(karte));
+  return id;
+}
+
+function untisKinderListe_() {
+  if (typeof UNTIS_KINDER === 'undefined' || !UNTIS_KINDER || !UNTIS_KINDER.length) { return []; }
+  if (!untisServerName_()) { return []; }
+  return UNTIS_KINDER.filter(function (k) {
+    return k && k.name && k.benutzer && k.passwort;
+  }).slice(0, 4);
+}
+
+function untisServerName_() {
+  var server = typeof UNTIS_SERVER !== 'undefined' ? String(UNTIS_SERVER || '') : '';
+  return server.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+}
+
+function untisNachname_() {
+  return typeof UNTIS_NACHNAME !== 'undefined' ? String(UNTIS_NACHNAME || '').trim() : '';
 }
 
 // Mögliche Schulnamen: erst der aus den Einstellungen, dann der aus der Adresse
@@ -70,183 +292,42 @@ function untisSchulnamen_(server) {
   return namen;
 }
 
-function untisNachname_() {
-  return typeof UNTIS_NACHNAME !== 'undefined' ? String(UNTIS_NACHNAME || '').trim() : '';
+function untisSchluessel_(text) {
+  return String(text || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 24) + String(text || '').length;
 }
 
-// ---------------------------------------------------------------------------
-// Teil 1: Welche Kennung gehört zu dem Kind?
-// Teil 2: Über welche Adresse kommt der Stundenplan zu dieser Kennung?
-// ---------------------------------------------------------------------------
-function untisWegeSuchen_(sitzung, kind) {
-  var heute = new Date();
-  var bis = new Date(heute.getTime() + UNTIS_TAGE * 24 * 3600 * 1000);
-  var gefunden = [];
-
-  function merken(id, woher, name) {
-    if (!id) { return; }
-    for (var i = 0; i < gefunden.length; i++) {
-      if (String(gefunden[i].id) === String(id)) { return; }
-    }
-    gefunden.push({ id: id, woher: woher, name: name || '' });
-  }
-
-  Logger.log('Suche nach der Kennung des Kindes:');
-
-  // a) Die Auswahlliste, die die WebUntis-Seite selbst anzeigt.
-  //    Bei einem Elternzugang stehen dort genau die eigenen Kinder drin.
-  untisVersuch_('  Auswahlliste der Stundenplan-Seite', function () {
-    var a = untisHolen_(sitzung, '/WebUntis/api/public/timetable/weekly/pageconfig?type=5');
-    var liste = untisElemente_(a.daten);
-    liste.forEach(function (e) { merken(e.id, 'Auswahlliste', e.name); });
-    return liste.length + ' Einträge' + untisZeigen_(liste);
-  });
-
-  // b) Die Kontoangaben, zwei Adressen (je nach WebUntis-Version)
-  ['/WebUntis/api/rest/view/v1/app/data', '/WebUntis/api/app/data'].forEach(function (pfad) {
-    untisVersuch_('  Kontoangaben ' + pfad, function () {
-      var a = untisHolen_(sitzung, pfad);
-      var liste = untisKinderSuchen_(a.daten);
-      liste.forEach(function (e) { merken(e.id, 'Kontoangaben', e.name); });
-      return liste.length ? liste.length + ' Kinder' + untisZeigen_(liste) : 'antwortet, nennt aber keine Kinder';
-    });
-  });
-
-  // c) Gezielte Suche nach Vor- und Nachname. Liefert nur eine Nummer zurück.
-  var nachname = untisNachname_();
-  if (nachname) {
-    untisVersuch_('  Suche nach "' + kind.name + ' ' + nachname + '"', function () {
-      var a = untisRufen_(sitzung, 'getPersonId', { type: 5, sn: nachname, fn: kind.name, dob: 0 });
-      if (!a.ergebnis) { throw new Error('nichts gefunden'); }
-      merken(a.ergebnis, 'Namenssuche', kind.name);
-      return 'Kennung ' + a.ergebnis;
-    });
-
-    // d) Notnagel: die Schülerliste durchsuchen. Nur Treffer kommen ins Protokoll,
-    //    fremde Namen nicht.
-    untisVersuch_('  Schülerliste nach "' + nachname + '" durchsuchen', function () {
-      var a = untisRufen_(sitzung, 'getStudents', {});
-      var alle = a.ergebnis || [];
-      var treffer = alle.filter(function (s) {
-        return String(s.longName || '').toLowerCase() === nachname.toLowerCase();
-      }).slice(0, 6);
-      treffer.forEach(function (s) { merken(s.id, 'Schülerliste', s.foreName + ' ' + s.longName); });
-      return alle.length + ' Einträge durchsucht, ' + treffer.length + ' davon mit diesem Nachnamen' +
-        untisZeigen_(treffer.map(function (s) { return { id: s.id, name: s.foreName }; }));
-    });
-  }
-
-  if (!gefunden.length) {
-    Logger.log('Keine Kennung gefunden. Ohne sie lässt sich kein Stundenplan abrufen.');
-    return;
-  }
-
-  // Teil 2: Woher kommen die Namen der Fächer, Räume und Lehrkräfte?
-  Logger.log('');
-  Logger.log('Verzeichnisse der Schule:');
-  [['getSubjects', 'Fächer'], ['getRooms', 'Räume'], ['getKlassen', 'Klassen']].forEach(function (paar) {
-    untisVersuch_('  ' + paar[1] + ' (' + paar[0] + ')', function () {
-      var liste = untisRufen_(sitzung, paar[0], {}).ergebnis || [];
-      return liste.length + ' Einträge, zum Beispiel: ' + JSON.stringify(liste.slice(0, 3));
-    });
-  });
-  untisVersuch_('  Lehrkräfte (getTeachers)', function () {
-    var liste = untisRufen_(sitzung, 'getTeachers', {}).ergebnis || [];
-    return liste.length + ' Einträge, Felder: ' + Object.keys(liste[0] || {}).join(', ');
-  });
-
-  // Teil 3: für jede gefundene Kennung die Wege im Einzelnen ansehen
-  gefunden.slice(0, 4).forEach(function (ziel) {
-    Logger.log('');
-    Logger.log('Stundenplan für Kennung ' + ziel.id +
-      (ziel.name ? ' (' + ziel.name + ')' : '') + ', gefunden über: ' + ziel.woher);
-
-    untisVersuch_('  klassischer Weg (getTimetable, Typ 5)', function () {
-      var roh = untisRufen_(sitzung, 'getTimetable', untisPlanFrage_(ziel.id, 5, heute, bis)).ergebnis || [];
-      if (!roh.length) { return 'keine Stunden geliefert'; }
-      return roh.length + ' Stunden. So sieht eine davon aus:\n    ' +
-        JSON.stringify(roh[0]).slice(0, 700);
-    });
-
-    untisVersuch_('  Weg der Webseite (weekly/data)', function () {
-      var a = untisHolen_(sitzung, '/WebUntis/api/public/timetable/weekly/data' +
-        '?elementType=5&elementId=' + encodeURIComponent(ziel.id) +
-        '&date=' + untisIso_(heute) + '&formatId=1');
-      return untisWocheZeigen_(a.daten, ziel.id);
-    });
-  });
+function untisFehlerText_(meldung) {
+  if (untisZugangFalsch_(meldung)) { return 'Benutzername oder Passwort stimmt nicht.'; }
+  if (/Schülernummer/.test(String(meldung || ''))) { return String(meldung); }
+  return 'WebUntis ist gerade nicht erreichbar.';
 }
 
-// Zeigt die ersten Stunden aus der Antwort der Wochenplan-Adresse, mit Namen
-function untisWocheZeigen_(daten, id) {
-  var d = daten && daten.data && daten.data.result && daten.data.result.data;
-  if (!d) { throw new Error('unerwarteter Aufbau der Antwort'); }
-
-  var namen = {};
-  (d.elements || []).forEach(function (e) {
-    if (e && e.id) { namen[e.type + '/' + e.id] = e.longName || e.displayname || e.name || ''; }
-  });
-
-  var stunden = [];
-  var topf = d.elementPeriods || {};
-  Object.keys(topf).forEach(function (schl) {
-    if (Array.isArray(topf[schl])) { stunden = stunden.concat(topf[schl]); }
-  });
-  if (!stunden.length) { throw new Error('antwortet, liefert aber keine Stunden'); }
-
-  stunden.sort(function (a, b) {
-    return (a.date * 10000 + a.startTime) - (b.date * 10000 + b.startTime);
-  });
-
-  function teile(stunde, typ) {
-    return (stunde.elements || []).filter(function (e) { return e.type === typ; })
-      .map(function (e) { return namen[typ + '/' + e.id] || ('Nr. ' + e.id); }).join(', ');
-  }
-
-  var zeilen = stunden.slice(0, 6).map(function (s) {
-    return '\n    ' + untisDatumLesbar_(s.date) + '  ' + untisUhrzeit_(s.startTime) + '-' + untisUhrzeit_(s.endTime) +
-      '  ' + (teile(s, 3) || '?') +
-      (teile(s, 4) ? ' (' + teile(s, 4) + ')' : '') +
-      (teile(s, 2) ? ' bei ' + teile(s, 2) : '') +
-      '  [' + (s.cellState || '?') + ']' +
-      (s.substText ? ' ' + s.substText : '') +
-      (s.lessonText ? ' ' + s.lessonText : '');
-  });
-
-  return stunden.length + ' Stunden, ' + (d.elements || []).length + ' Namen dazu:' + zeilen.join('') +
-    (stunden.length > 6 ? '\n    … und ' + (stunden.length - 6) + ' weitere' : '');
+function untisZugangFalsch_(meldung) {
+  return /-850[45]|credential|password|passwort|benutzer|user|locked|gesperrt/i.test(String(meldung || ''));
 }
 
-function untisVersuch_(was, fn) {
-  try {
-    Logger.log('[OK] ' + was + ': ' + fn());
-  } catch (err) {
-    Logger.log('[--] ' + was + ': ' + err.message);
-  }
+function untisArt_(typ) {
+  return { 1: 'Klasse', 2: 'Lehrkraft', 3: 'Fach', 4: 'Raum', 5: 'Schüler' }[typ] || ('Typ ' + typ + ', vermutlich Elternzugang');
 }
 
-function untisZeigen_(liste) {
-  if (!liste || !liste.length) { return ''; }
-  return ': ' + liste.map(function (e) {
-    return (e.name ? e.name + ' ' : '') + '(' + e.id + ')';
-  }).join(', ');
-}
-
-function untisStundenplanZeigen_(stunden) {
-  if (!stunden.length) { return 'keine Stunden geliefert'; }
-  var zeilen = stunden.slice(0, 10).map(function (s) {
-    return '\n    ' + s.datum + '  ' + s.von + '-' + s.bis + '  ' + (s.fach || '?') +
-      (s.raum ? ' (' + s.raum + ')' : '') +
-      (s.ausfall ? '  FÄLLT AUS' : (s.vertretung ? '  VERTRETUNG' : '')) +
-      (s.hinweis ? '  [' + s.hinweis + ']' : '');
+function untisAnmelden_(server, schule, benutzer, passwort) {
+  var antwort = untisRufen_({ server: server, schule: schule, kekse: '' }, 'authenticate', {
+    user: String(benutzer || ''), password: String(passwort || ''), client: UNTIS_KUNDE
   });
-  return stunden.length + ' Stunden' + zeilen.join('') +
-    (stunden.length > 10 ? '\n    … und ' + (stunden.length - 10) + ' weitere' : '');
+  if (!antwort.ergebnis || !antwort.ergebnis.sessionId) { throw new Error('Keine Sitzung bekommen.'); }
+  return {
+    server: server, schule: schule, kekse: antwort.kekse,
+    personId: antwort.ergebnis.personId, personType: antwort.ergebnis.personType
+  };
+}
+
+function untisAbmelden_(sitzung) {
+  try { untisRufen_(sitzung, 'logout', {}); } catch (err) { /* nicht schlimm */ }
 }
 
 // Liest die Auswahlliste der Stundenplan-Seite aus
 function untisElemente_(daten) {
-  var d = daten && daten.data || daten || {};
+  var d = (daten && daten.data) || daten || {};
   var roh = d.elements || (d.result && d.result.elements) || [];
   if (!Array.isArray(roh)) { return []; }
   return roh.filter(function (e) { return e && e.id; }).slice(0, 8).map(function (e) {
@@ -254,33 +335,45 @@ function untisElemente_(daten) {
   });
 }
 
-// Sucht in der Antwort nach Kindern, egal wie tief sie stecken
-function untisKinderSuchen_(daten) {
-  var gefunden = [];
-  function schauen(x, tiefe) {
-    if (!x || tiefe > 6 || gefunden.length > 6) { return; }
-    if (Array.isArray(x)) { x.forEach(function (y) { schauen(y, tiefe + 1); }); return; }
-    if (typeof x !== 'object') { return; }
-    Object.keys(x).forEach(function (schl) {
-      if (/^(children|students|kinder)$/i.test(schl) && Array.isArray(x[schl])) {
-        x[schl].forEach(function (k) {
-          if (k && k.id) {
-            gefunden.push({ id: k.id, name: k.displayName || k.longName || k.name || '' });
-          }
-        });
-      }
-      schauen(x[schl], tiefe + 1);
-    });
-  }
-  schauen(daten, 0);
-  return gefunden;
+// ---------------------------------------------------------------------------
+// Datum und Uhrzeit
+// ---------------------------------------------------------------------------
+
+function untisHeute_() {
+  var j = new Date();
+  return new Date(j.getFullYear(), j.getMonth(), j.getDate());
+}
+
+function untisTagAus_(text) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(text || ''));
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
+}
+
+function untisMontag_(d) {
+  var x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
+  return x;
 }
 
 function untisIso_(d) {
   return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
 }
 
-// Eine einfache Abfrage an die neueren Adressen, mit der Sitzung aus der Anmeldung
+function untisIsoAusZahl_(zahl) {
+  var s = String(zahl || '');
+  return s.length === 8 ? s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8) : '';
+}
+
+function untisUhrzeit_(zahl) {
+  var s = ('0000' + String(zahl || 0)).slice(-4);
+  return s.slice(0, 2) + ':' + s.slice(2);
+}
+
+// ---------------------------------------------------------------------------
+// Verbindung zu WebUntis
+// ---------------------------------------------------------------------------
+
+// Eine Abfrage an die Adressen, die auch die Webseite benutzt
 function untisHolen_(sitzung, pfad) {
   var r = UrlFetchApp.fetch('https://' + sitzung.server + pfad, {
     method: 'get', muteHttpExceptions: true,
@@ -303,82 +396,6 @@ function untisKekseMitSchule_(sitzung) {
     kekse += (kekse ? '; ' : '') + 'schoolname="_' + Utilities.base64Encode(sitzung.schule) + '"';
   }
   return kekse;
-}
-
-function untisZugangFalsch_(meldung) {
-  return /-850[45]|credential|password|passwort|benutzer|user|locked|gesperrt/i.test(String(meldung || ''));
-}
-
-function untisArt_(typ) {
-  return { 1: 'Klasse', 2: 'Lehrkraft', 3: 'Fach', 4: 'Raum', 5: 'Schüler' }[typ] || ('Typ ' + typ + ', vermutlich Elternzugang');
-}
-
-function untisAnmelden_(server, schule, benutzer, passwort) {
-  var antwort = untisRufen_({ server: server, schule: schule, kekse: '' }, 'authenticate', {
-    user: String(benutzer || ''), password: String(passwort || ''), client: UNTIS_KUNDE
-  });
-  if (!antwort.ergebnis || !antwort.ergebnis.sessionId) { throw new Error('Keine Sitzung bekommen.'); }
-  return {
-    server: server, schule: schule, kekse: antwort.kekse, anmeldung: antwort.ergebnis,
-    personId: antwort.ergebnis.personId, personType: antwort.ergebnis.personType,
-    klasseId: antwort.ergebnis.klasseId
-  };
-}
-
-function untisAbmelden_(sitzung) {
-  try { untisRufen_(sitzung, 'logout', {}); } catch (err) { /* nicht schlimm */ }
-}
-
-function untisPlanFrage_(id, typ, von, bis) {
-  return {
-    options: {
-      startDate: Number(untisDatum_(von)), endDate: Number(untisDatum_(bis)),
-      element: { id: Number(id), type: Number(typ) },
-      onlyBaseTimetable: false, showBooking: true, showInfo: true,
-      showSubstText: true, showLsText: true, showStudentgroup: true
-    }
-  };
-}
-
-function untisStundenplan_(sitzung, id, typ, von, bis) {
-  var antwort = untisRufen_(sitzung, 'getTimetable', untisPlanFrage_(id, typ, von, bis));
-  var liste = (antwort.ergebnis || []).map(function (s) {
-    var code = String(s.code || '');
-    return {
-      datum: untisDatumLesbar_(s.date),
-      sortier: String(s.date) + untisUhrzeit_(s.startTime).replace(':', ''),
-      von: untisUhrzeit_(s.startTime),
-      bis: untisUhrzeit_(s.endTime),
-      fach: untisNamen_(s.su),
-      lehrer: untisNamen_(s.te),
-      raum: untisNamen_(s.ro),
-      ausfall: code === 'cancelled',
-      vertretung: code === 'irregular',
-      hinweis: [s.substText, s.info, s.lstext].filter(function (x) { return x; }).join(' · ')
-    };
-  });
-  liste.sort(function (a, b) { return a.sortier < b.sortier ? -1 : 1; });
-  return liste;
-}
-
-function untisNamen_(liste) {
-  return (liste || []).map(function (x) { return x.longname || x.name || ''; })
-    .filter(function (x) { return x; }).join(', ');
-}
-
-function untisDatum_(d) {
-  return d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
-}
-
-function untisDatumLesbar_(zahl) {
-  var s = String(zahl);
-  return s.slice(6, 8) + '.' + s.slice(4, 6) + '.';
-}
-
-function untisUhrzeit_(zahl) {
-  var s = '0000' + String(zahl || 0);
-  s = s.slice(-4);
-  return s.slice(0, 2) + ':' + s.slice(2);
 }
 
 // Ein Aufruf an WebUntis. Die Sitzung hängt am Keks (JSESSIONID), den wir mitschleppen.
@@ -404,4 +421,38 @@ function untisKekse_(r) {
   if (!roh) { return ''; }
   var liste = (typeof roh === 'string') ? [roh] : roh;
   return liste.map(function (k) { return String(k).split(';')[0]; }).join('; ');
+}
+
+// ---------------------------------------------------------------------------
+// Test: schreibt nur ins Protokoll, ändert nichts
+// ---------------------------------------------------------------------------
+
+function untisTest() {
+  var heute = untisHeute_();
+  var bis = new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() + 7);
+  var d = schule_(untisIso_(heute), untisIso_(bis));
+  if (!d.eingerichtet) {
+    Logger.log('In "Einstellungen.gs" fehlen UNTIS_SERVER und UNTIS_KINDER.');
+    return;
+  }
+  Logger.log('Mitbringen: ' + JSON.stringify(d.mitbringen));
+  d.kinder.forEach(function (k) {
+    Logger.log('');
+    Logger.log('--- ' + k.name + ' ---');
+    if (k.fehler) { Logger.log(k.fehler); return; }
+    Logger.log(k.stunden.length + ' Stunden in den nächsten 7 Tagen:');
+    k.stunden.slice(0, 14).forEach(function (s) {
+      Logger.log('  ' + s.datum + '  ' + s.von + '-' + s.bis + '  ' + (s.fach || '?') +
+        (s.raum ? ' (' + s.raum + ')' : '') + (s.lehrer ? ' bei ' + s.lehrer : '') +
+        (s.zustand === 'normal' ? '' : '  ' + s.zustand.toUpperCase()) +
+        (s.text ? '  [' + s.text + ']' : ''));
+    });
+    if (k.stunden.length > 14) { Logger.log('  … und ' + (k.stunden.length - 14) + ' weitere'); }
+  });
+}
+
+// Löscht gemerkte Schülernummern und Zwischenspeicher, falls sich etwas ändert
+function untisZuruecksetzen() {
+  PropertiesService.getScriptProperties().deleteProperty(UNTIS_KENNUNGEN);
+  Logger.log('Gemerkte Schülernummern gelöscht. Beim nächsten Abruf werden sie neu gesucht.');
 }
