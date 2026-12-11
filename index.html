@@ -412,9 +412,9 @@
   const FARBREIHE = ['', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
   const AKTUALISIEREN_MS = 5 * 60 * 1000;
   const TAGE_FENSTER = 3;                   // so viele Tage stehen unter der Heute-Karte
-  const WISCH_SCHWELLE = 55;                // ab so vielen Pixeln gilt es als Wischen
+  const WISCH_SCHWELLE = 45;                // ab so vielen Pixeln gilt es als Wischen
   // Bei jeder Änderung hochzählen und genauso in version.txt eintragen
-  const SEITEN_VERSION = '2026-12-11e';
+  const SEITEN_VERSION = '2026-12-11f';
   const RUHE_ZURUECK_MS = 3 * 60 * 1000;    // ohne Berührung zurück zu "Heute"
   const RUHE_EBENE_MS = 10 * 60 * 1000;     // offene Eingaben schließen
   const RUHE_LEISTE_MS = 20 * 1000;         // dann blendet sich die Leiste unten aus
@@ -784,15 +784,9 @@
   // ---------------------------------------------------------------------------
 
   function wischenEinrichten() {
-    const flaeche = $('inhalt');
+    // Bewusst ohne Mitziehen unter dem Finger: das Verschieben der Glasflächen
+    // ruckelt auf dem alten iPad. Erkannt wird das Wischen trotzdem.
     let x0 = 0, y0 = 0, laeuft = false, dx = 0;
-    function schieben(px, weich) {
-      const t = weich ? 'transform 0.18s ease-out' : '';
-      flaeche.style.webkitTransition = weich ? '-webkit-transform 0.18s ease-out' : '';
-      flaeche.style.transition = t;
-      flaeche.style.webkitTransform = px ? 'translateX(' + px + 'px)' : '';
-      flaeche.style.transform = px ? 'translateX(' + px + 'px)' : '';
-    }
     document.addEventListener('touchstart', (ev) => {
       laeuft = false;
       if (!$('ebene').hidden || !zustand.bereit || ev.touches.length !== 1) { return; }
@@ -800,25 +794,21 @@
       y0 = ev.touches[0].clientY;
       dx = 0;
       laeuft = true;
-      schieben(0, false);
     }, { passive: true });
     document.addEventListener('touchmove', (ev) => {
       if (!laeuft) { return; }
       const x = ev.touches[0].clientX, y = ev.touches[0].clientY;
-      // Senkrecht ist Scrollen, da halten wir uns raus
-      if (Math.abs(y - y0) > Math.abs(x - x0)) { laeuft = false; schieben(0, true); return; }
+      // Deutlich senkrecht heißt Scrollen, da halten wir uns raus
+      if (Math.abs(y - y0) > Math.abs(x - x0) * 1.3) { laeuft = false; return; }
       dx = x - x0;
-      if (Math.abs(dx) > 10) { ev.preventDefault(); }
-      schieben(dx > 0 ? Math.min(dx * 0.45, 70) : Math.max(dx * 0.45, -70), false);
+      if (Math.abs(dx) > 12) { ev.preventDefault(); }
     }, { passive: false });
-    function loslassen() {
+    document.addEventListener('touchend', () => {
       if (!laeuft) { return; }
       laeuft = false;
-      schieben(0, true);
       if (Math.abs(dx) >= WISCH_SCHWELLE) { blaettern(dx < 0 ? 1 : -1); }
-    }
-    document.addEventListener('touchend', loslassen, { passive: true });
-    document.addEventListener('touchcancel', () => { laeuft = false; schieben(0, true); }, { passive: true });
+    }, { passive: true });
+    document.addEventListener('touchcancel', () => { laeuft = false; }, { passive: true });
   }
 
   // Die Nachbarseiten still im Hintergrund holen, damit das Wischen ohne Warten geht
