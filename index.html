@@ -66,8 +66,8 @@
     border: 1px solid rgba(255, 255, 255, 0.72);
     box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.95), inset 0 -1px 1px rgba(0, 0, 0, 0.03), 0 8px 24px rgba(60, 40, 90, 0.10);
   }
-  /* Weichzeichner nur dort, wo Inhalt darunter durchläuft (schont das alte iPad) */
-  .unten, .fuss, .busse { -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); }
+  /* Kein Weichzeichner (schont das alte iPad). Leiste und Fuß sind dafür deckender, damit nichts durchscheint. */
+  .unten, .fuss { background: rgba(250, 246, 248, 0.9); }
 
   /* ---------- Kopf: Uhr, Busse, Datum, Störer ---------- */
   .kopf { padding: 44px 40px 0; }
@@ -282,6 +282,7 @@
     box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.2), 0 10px 30px rgba(0, 0, 0, 0.35);
   }
   html.himmel-nacht .fuss { box-shadow: none; }
+  html.himmel-nacht .unten, html.himmel-nacht .fuss { background: rgba(28, 24, 40, 0.92); }
   html.himmel-nacht .datum .rest, html.himmel-nacht .abschnitt, html.himmel-nacht .leer, html.himmel-nacht .laden, html.himmel-nacht .mehr, html.himmel-nacht .zeile .zeit .bis, html.himmel-nacht .zeile .zeit.ganz,
   html.himmel-nacht .zeile .info, html.himmel-nacht .tagkopf .rest, html.himmel-nacht .tk .zeile .zeit, html.himmel-nacht .monat .wtk, html.himmel-nacht .auswahl .wtk, html.himmel-nacht .auswahl .tag .da,
   html.himmel-nacht .hinweis, html.himmel-nacht .feld > .label, html.himmel-nacht .vorlage .n, html.himmel-nacht .vorschau .z .u, html.himmel-nacht .liste .eintrag .rest,
