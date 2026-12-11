@@ -12,3 +12,12 @@ var ABFALL_HAUSNUMMER = '1';
 
 // Schulbusse: Schlüssel vom VBN (kostenlos, Mail an api@vbn.de). Leer lassen = keine Busanzeige.
 var VBN_SCHLUESSEL = '';
+
+// WebUntis (nur für den Test): Server aus der Anmeldeadresse, Zugänge der Kinder.
+// Der Schulname bleibt leer, den sucht der Test selbst.
+var UNTIS_SERVER = 'gymnasium-osterholz-scharmbeck.webuntis.com';
+var UNTIS_SCHULE = '';
+var UNTIS_KINDER = [
+  { name: 'Tammo', benutzer: 'BENUTZERNAME', passwort: 'PASSWORT' },
+  { name: 'Meta',  benutzer: 'BENUTZERNAME', passwort: 'PASSWORT' }
+];
