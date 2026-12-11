@@ -1,9 +1,9 @@
 // Familiengehirn – Schnittstelle zum Google-Kalender "Familie"
-// Version 1.1: Termine lesen und eintragen, Kategorien, Vorlagen, Dienste eintragen, Abfuhrtermine.
+// Version 1.2: Termine lesen, eintragen, ändern und löschen, Kategorien, Vorlagen, Dienste, Abfuhrtermine.
 // Geheimwort, Kalendername und Adresse für die Abfuhrtermine stehen in der Datei "Einstellungen.gs".
 // Diese Datei (Code.gs) kann bei Updates komplett ersetzt werden.
 
-var VERSION = '1.1';
+var VERSION = '1.2';
 
 // Googles Terminfarben (Nummer -> Farbwert wie im Google Kalender)
 var FARBEN = {
@@ -43,6 +43,10 @@ function doGet(e) {
     if (aktion === 'eintragen') { return antwort_(eintragen_(p.daten || '')); }
     if (aktion === 'rueckgaengig') { return antwort_(rueckgaengig_(p.stapel)); }
     if (aktion === 'terminEintragen') { return antwort_(terminEintragen_(JSON.parse(p.daten || '{}'))); }
+    if (aktion === 'terminDetails') { return antwort_(terminDetails_(p.id)); }
+    if (aktion === 'terminAendern') { return antwort_(terminAendern_(p.id, JSON.parse(p.daten || '{}'))); }
+    if (aktion === 'terminLoeschen') { return antwort_(terminLoeschen_(p.id)); }
+    if (aktion === 'terminWiederherstellen') { return antwort_(terminWiederherstellen_(p.stapel)); }
     if (aktion === 'kategorien') { return antwort_({ ok: true, kategorien: kategorienLesen_() }); }
     if (aktion === 'kategorienSpeichern') { return antwort_(kategorienSpeichern_(JSON.parse(p.daten || '[]'))); }
     if (aktion === 'kategorienAusKalender') { return antwort_(kategorienAusKalender_()); }
@@ -95,6 +99,7 @@ function termine_(von, bis) {
   var liste = k.getEvents(start, ende).map(function (t) {
     var f = t.getColor();
     return {
+      id: t.getId(),
       titel: t.getTitle(),
       start: t.getStartTime().toISOString(),
       ende: t.getEndTime().toISOString(),
@@ -339,6 +344,161 @@ function terminEintragen_(d) {
 }
 
 // ---------------------------------------------------------------------------
+// Einzelnen Termin ansehen, ändern, löschen
+// ---------------------------------------------------------------------------
+
+function terminHolen_(id) {
+  if (!String(id || '').trim()) { throw new Error('Kein Termin angegeben.'); }
+  var t = kalender_().getEventById(String(id));
+  if (!t) { throw new Error('Diesen Termin gibt es nicht mehr. Vielleicht wurde er woanders gelöscht.'); }
+  return t;
+}
+
+function wiederkehrend_(t) {
+  try { return !!t.isRecurringEvent(); } catch (e) { return false; }
+}
+
+// Unsere eigenen Markierungen stehen am Anfang der Beschreibung und gehören nicht in die Notiz
+function notizLesen_(beschreibung) {
+  var b = String(beschreibung || '');
+  if (b.indexOf(MARKE) === 0) {
+    b = b.slice(MARKE.length).replace(/^\s*\n?Kategorie:[^\n]*/, '');
+  } else if (b.indexOf(ABFALL_MARKE) === 0) {
+    b = b.slice(ABFALL_MARKE.length);
+  }
+  return b.replace(/^\s+/, '').slice(0, 2000);
+}
+
+function terminPacken_(t) {
+  var beschreibung = String(t.getDescription() || '');
+  var wieder = wiederkehrend_(t);
+  return {
+    id: t.getId(),
+    titel: t.getTitle(),
+    start: t.getStartTime().toISOString(),
+    ende: t.getEndTime().toISOString(),
+    ganztags: t.isAllDayEvent(),
+    ort: t.getLocation() || '',
+    notiz: notizLesen_(beschreibung),
+    farbe: t.getColor() || '',
+    erinnerungen: t.getPopupReminders() || [],
+    wiederkehrend: wieder,
+    abfall: beschreibung.indexOf(ABFALL_MARKE) === 0,
+    // Wiederkehrende Termine fasst das Familiengehirn nicht an: sonst könnte aus Versehen
+    // die ganze Reihe verschwinden. Die ändert man im Google Kalender.
+    aenderbar: !wieder
+  };
+}
+
+function terminDetails_(id) {
+  return { ok: true, termin: terminPacken_(terminHolen_(id)) };
+}
+
+// d wie bei terminEintragen_; kategorie '' bedeutet: Farbe so lassen, wie sie ist
+function terminAendern_(id, d) {
+  var t = terminHolen_(id);
+  if (wiederkehrend_(t)) { throw new Error('Das ist ein wiederkehrender Termin. Den kannst du nur im Google Kalender ändern.'); }
+  var titel = String(d.titel || '').trim();
+  if (!titel) { throw new Error('Bitte angeben, was ansteht.'); }
+  if (titel.length > 120) { throw new Error('Der Titel ist zu lang.'); }
+  var datum = datumLesen_(d.datum);
+  if (!datum) { throw new Error('Bitte ein Datum angeben.'); }
+
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var start;
+    if (d.ganztags) {
+      var bis = datumLesen_(d.bis) || datum;
+      if (bis < datum) { bis = datum; }
+      if (bis.getTime() - datum.getTime() > 60 * TAG_MS) { throw new Error('Zeitraum zu lang.'); }
+      start = datum;
+      if (bis.getTime() === datum.getTime()) { t.setAllDayDate(datum); }
+      else { t.setAllDayDates(datum, new Date(bis.getFullYear(), bis.getMonth(), bis.getDate() + 1)); }
+    } else {
+      if (!zeitGueltig_(d.beginn) || !zeitGueltig_(d.ende)) { throw new Error('Bitte Beginn und Ende angeben.'); }
+      var b = d.beginn.split(':'), e = d.ende.split(':');
+      start = new Date(datum.getFullYear(), datum.getMonth(), datum.getDate(), +b[0], +b[1]);
+      var ende = new Date(datum.getFullYear(), datum.getMonth(), datum.getDate(), +e[0], +e[1]);
+      if (ende <= start) { ende = new Date(datum.getFullYear(), datum.getMonth(), datum.getDate() + 1, +e[0], +e[1]); }
+      t.setTime(start, ende);
+    }
+    t.setTitle(titel);
+    t.setLocation(String(d.ort || '').trim().slice(0, 200));
+
+    var kat = null;
+    kategorienLesen_().forEach(function (x) { if (x.id === d.kategorie) { kat = x; } });
+    // Nur unsere eigene Beschreibung wird umgeschrieben, fremde Notizen bleiben unangetastet
+    var beschreibung = String(t.getDescription() || '');
+    if (beschreibung.indexOf(MARKE) === 0) {
+      t.setDescription(MARKE + (kat ? '\nKategorie: ' + kat.name : '') +
+        (notizLesen_(beschreibung) ? '\n\n' + notizLesen_(beschreibung) : ''));
+    }
+    erinnerungenSetzen_(t, erinnerungenPruefen_(d.erinnerungen), start, !!d.ganztags);
+
+    var warnung = '';
+    if (kat && kat.farbe) {
+      t.setColor(kat.farbe);
+    } else if (kat && !kat.farbe && t.getColor()) {
+      // Die Farbe auf die Kalenderfarbe zurückzusetzen geht über diese Schnittstelle nicht
+      warnung = 'Alles geändert. Nur die Farbe blieb: zurück auf die Kalenderfarbe geht nur im Google Kalender.';
+    }
+    return { ok: true, termin: terminPacken_(t), warnung: warnung };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function terminLoeschen_(id) {
+  var t = terminHolen_(id);
+  if (wiederkehrend_(t)) { throw new Error('Das ist ein wiederkehrender Termin. Den kannst du nur im Google Kalender löschen.'); }
+  var daten = {
+    titel: t.getTitle(),
+    start: t.getStartTime().getTime(),
+    ende: t.getEndTime().getTime(),
+    ganztags: t.isAllDayEvent(),
+    ort: t.getLocation() || '',
+    beschreibung: String(t.getDescription() || ''),
+    farbe: t.getColor() || '',
+    erinnerungen: t.getPopupReminders() || []
+  };
+  // Abgesagte Abfuhrtermine darf "abfallHolen" sonntags nicht wieder eintragen
+  if (daten.beschreibung.indexOf(ABFALL_MARKE) === 0) {
+    abfallAbsagen_(abfallSchluessel_(daten.titel, terminTag_(t)), true);
+  }
+  t.deleteEvent();
+  var stapel = 'w' + new Date().getTime().toString(36);
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty('wieder_' + stapel, JSON.stringify(daten));
+  var alte = props.getKeys().filter(function (x) { return x.indexOf('wieder_') === 0; }).sort();
+  while (alte.length > 10) { props.deleteProperty(alte.shift()); }
+  return { ok: true, stapel: stapel, titel: daten.titel };
+}
+
+function terminWiederherstellen_(stapel) {
+  if (!/^w[a-z0-9]+$/.test(String(stapel || ''))) { throw new Error('Nichts zum Wiederherstellen.'); }
+  var props = PropertiesService.getScriptProperties();
+  var roh = props.getProperty('wieder_' + stapel);
+  if (!roh) { throw new Error('Dieser Termin lässt sich nicht mehr wiederherstellen.'); }
+  var d = JSON.parse(roh);
+  var k = kalender_();
+  var optionen = { description: d.beschreibung };
+  if (d.ort) { optionen.location = d.ort; }
+  var start = new Date(d.start);
+  var termin = d.ganztags
+    ? k.createAllDayEvent(d.titel, start, new Date(d.ende), optionen)
+    : k.createEvent(d.titel, start, new Date(d.ende), optionen);
+  if (d.farbe) { termin.setColor(d.farbe); }
+  termin.removeAllReminders();
+  (d.erinnerungen || []).forEach(function (m) { if (m > 0 && m <= 40320) { termin.addPopupReminder(m); } });
+  if (String(d.beschreibung).indexOf(ABFALL_MARKE) === 0) {
+    abfallAbsagen_(abfallSchluessel_(d.titel, terminTag_(termin)), false);
+  }
+  props.deleteProperty('wieder_' + stapel);
+  return { ok: true, termin: terminPacken_(termin) };
+}
+
+// ---------------------------------------------------------------------------
 // Erinnerungen: Minuten vor Beginn, wie bei Google.
 // Bei ganztägigen Terminen zählt der Beginn ab 0 Uhr: 900 = am Vortag um 9 Uhr.
 // ('v9' und 'w9' aus einer Vorabversion werden noch verstanden.)
@@ -540,6 +700,8 @@ function abfallHolen() {
     if (!name || !tag || ABFALL_OHNE.test(name)) { return; }
     neu[abfallSchluessel_(name, tag)] = { name: name, tag: tag };
   });
+  // Von Hand gelöschte Abfuhrtermine bleiben gelöscht
+  abfallAbgesagte_().forEach(function (schl) { delete neu[schl]; });
   var anzahl = Object.keys(neu).length;
   if (!anzahl) { throw new Error('Der Abfall-Dienst hat keine Termine geliefert. Es wurde nichts geändert.'); }
 
@@ -602,6 +764,21 @@ function abfallHolen() {
 }
 
 // Titel ohne Größenangabe + Datum, damit z. B. "Restmüll 60-240 Liter" und "Restmüll" als gleich gelten
+// Abfuhrtermine, die im Familiengehirn gelöscht wurden (Schlüssel: Titel|Datum)
+function abfallAbgesagte_() {
+  var roh = PropertiesService.getScriptProperties().getProperty('abfallAbgesagt');
+  var liste = roh ? JSON.parse(roh) : [];
+  var heute = ymd_(heute_());
+  return liste.filter(function (s) { return String(s).split('|')[1] >= heute; });
+}
+
+function abfallAbsagen_(schluessel, an) {
+  var props = PropertiesService.getScriptProperties();
+  var liste = abfallAbgesagte_().filter(function (s) { return s !== schluessel; });
+  if (an) { liste.push(schluessel); }
+  props.setProperty('abfallAbgesagt', JSON.stringify(liste.slice(-200)));
+}
+
 function abfallName_(titel) {
   return String(titel).toLowerCase().replace(/\d+\s*-\s*\d+\s*liter/g, '').replace(/[^a-z0-9äöüß]/g, '');
 }

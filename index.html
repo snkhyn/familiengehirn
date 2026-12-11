@@ -139,6 +139,14 @@
   .zeile.naechster .was { font-size: 34px; font-weight: 600; }
   .zeile.naechster .zeit { font-weight: 600; }
   .zeile.naechster .punkt { height: 44px; }
+  .zeile[role=button] { cursor: pointer; }
+  /* Termin ansehen */
+  .dl { margin-top: 10px; }
+  .dl .d { display: -webkit-flex; display: flex; padding: 15px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.6); }
+  .dl .d .b { width: 170px; -webkit-flex-shrink: 0; flex-shrink: 0; font-size: 14px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(29, 27, 34, 0.55); padding-top: 5px; }
+  .dl .d .w { font-size: 23px; -webkit-flex: 1; flex: 1; line-height: 1.3; }
+  .dl .d .w .kat { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+  .dl .d .w .kat i { width: 14px; height: 14px; border-radius: 7px; margin-right: 10px; }
   .zeile .bald { display: block; font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #b4441a; margin-bottom: 2px; }
 
   /* Woche: kompakte Zeilen */
@@ -286,9 +294,9 @@
   html.himmel-nacht .datum .rest, html.himmel-nacht .abschnitt, html.himmel-nacht .leer, html.himmel-nacht .laden, html.himmel-nacht .mehr, html.himmel-nacht .zeile .zeit .bis, html.himmel-nacht .zeile .zeit.ganz,
   html.himmel-nacht .zeile .info, html.himmel-nacht .tagkopf .rest, html.himmel-nacht .tk .zeile .zeit, html.himmel-nacht .monat .wtk, html.himmel-nacht .auswahl .wtk, html.himmel-nacht .auswahl .tag .da,
   html.himmel-nacht .hinweis, html.himmel-nacht .feld > .label, html.himmel-nacht .vorlage .n, html.himmel-nacht .vorschau .z .u, html.himmel-nacht .liste .eintrag .rest,
-  html.himmel-nacht .farbname, html.himmel-nacht .abfahrten .a .r, html.himmel-nacht .knopf.leise, html.himmel-nacht .busse .s.grau, html.himmel-nacht .busse .b.ausfall .z { color: rgba(242, 239, 248, 0.6); }
+  html.himmel-nacht .dl .d .b, html.himmel-nacht .farbname, html.himmel-nacht .abfahrten .a .r, html.himmel-nacht .knopf.leise, html.himmel-nacht .busse .s.grau, html.himmel-nacht .busse .b.ausfall .z { color: rgba(242, 239, 248, 0.6); }
   html.himmel-nacht .liste .eintrag .pfeil { color: rgba(242, 239, 248, 0.4); }
-  html.himmel-nacht .zeile, html.himmel-nacht .liste .eintrag, html.himmel-nacht .vorschau .z, html.himmel-nacht .abfahrten .a, html.himmel-nacht .monat .zelle, html.himmel-nacht .auswahl .tag, html.himmel-nacht .busse .b + .b { border-color: rgba(255, 255, 255, 0.1); }
+  html.himmel-nacht .dl .d, html.himmel-nacht .zeile, html.himmel-nacht .liste .eintrag, html.himmel-nacht .vorschau .z, html.himmel-nacht .abfahrten .a, html.himmel-nacht .monat .zelle, html.himmel-nacht .auswahl .tag, html.himmel-nacht .busse .b + .b { border-color: rgba(255, 255, 255, 0.1); }
   html.himmel-nacht .zeile.naechster { background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 6px 18px rgba(0, 0, 0, 0.3); }
   html.himmel-nacht .zeile .bald { color: #ffb38a; }
   html.himmel-nacht .busse .l { background: #f2eff8; color: #0d0b16; }
@@ -404,7 +412,7 @@
   const FARBREIHE = ['', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
   const AKTUALISIEREN_MS = 5 * 60 * 1000;
   // Bei jeder Änderung hochzählen und genauso in version.txt eintragen
-  const SEITEN_VERSION = '2026-12-11c';
+  const SEITEN_VERSION = '2026-12-11d';
   const RUHE_ZURUECK_MS = 3 * 60 * 1000;    // ohne Berührung zurück zu "Heute"
   const RUHE_EBENE_MS = 10 * 60 * 1000;     // offene Eingaben schließen
   const RUHE_LEISTE_MS = 20 * 1000;         // dann blendet sich die Leiste unten aus
@@ -560,11 +568,11 @@
           // Google liefert ganztägige Termine als Mitternacht in der Zeitzone des Kalenders.
           // Steht der Kalender auf einer anderen Zeitzone, ragt der Termin sonst in den Nachbartag.
           // Darum auf den nächstgelegenen Tagesbeginn runden.
-          start = tagBeginn(new Date(start.getTime() + 12 * 3600000));
-          ende = tagBeginn(new Date(ende.getTime() + 12 * 3600000));
+          start = tagRunden(start);
+          ende = tagRunden(ende);
           if (ende <= start) { ende = plusTage(start, 1); }
         }
-        return { titel: t.titel, start: start, ende: ende, ganztags: t.ganztags, ort: t.ort, farbe: t.farbe };
+        return { id: t.id, titel: t.titel, start: start, ende: ende, ganztags: t.ganztags, ort: t.ort, farbe: t.farbe };
       });
       zustand.cache[schl] = { zeit: Date.now(), liste: liste };
       return liste;
@@ -640,6 +648,7 @@
     const geb = [];
     termineAmTag(liste, tag).filter(istGeburtstag).forEach((t) => {
       const g = {
+        id: t.id,
         label: /geburtstag/i.test(t.titel) ? 'Geburtstag' : 'Heute',
         text: /geburtstag/i.test(t.titel) ? geburtstagName(t.titel) : t.titel,
         farbe: t.farbe
@@ -656,7 +665,8 @@
         h('span', { class: 't', text: hw.raus.join(' + ') })));
     }
     hw.geb.forEach((g) => {
-      teile.push(h('div', { class: 's' },
+      teile.push(h(g.id ? 'button' : 'div', { class: 's', type: g.id ? 'button' : null, style: g.id ? 'text-align:left' : null,
+        onclick: g.id ? () => terminAnzeigen(g.id) : null },
         h('span', { class: 'l', style: 'color:' + balkenFarbe(g.farbe) }, h('i', { style: 'background:' + balkenFarbe(g.farbe) }), g.label),
         h('span', { class: 't', text: g.text })));
     });
@@ -1017,7 +1027,11 @@
       else { bald = 'Als Nächstes'; }
     }
     const info = infoText(t);
-    return h('div', { class: 'zeile' + (vorbei ? ' vorbei' : '') + (laeuft ? ' jetzt' : '') + (naechster ? ' naechster' : '') },
+    return h('div', {
+      class: 'zeile' + (vorbei ? ' vorbei' : '') + (laeuft ? ' jetzt' : '') + (naechster ? ' naechster' : ''),
+      role: t.id ? 'button' : null,
+      onclick: t.id ? () => terminAnzeigen(t.id) : null
+    },
       h('span', { class: 'punkt', style: 'background:' + balkenFarbe(t.farbe) }),
       zeitZelle(t, tag, kompakt),
       h('div', { class: 'was' }, bald ? h('span', { class: 'bald', text: bald }) : null, t.titel || '(ohne Titel)', info ? h('span', { class: 'info', text: info }) : null)
@@ -1238,6 +1252,7 @@
   }
 
   function terminFormular(t) {
+    const aendern = !!t.id;
     const titel = h('input', { type: 'text', class: 'eingabe gross', value: t.titel, placeholder: 'Was steht an?' });
     const datum = h('input', { type: 'date', class: 'eingabe', value: t.datum });
     const bis = h('input', { type: 'date', class: 'eingabe', value: t.bis });
@@ -1257,6 +1272,10 @@
     }
     function kategorienZeichnen() {
       leeren(kategorien);
+      // Hat der Termin eine Farbe, zu der keine Kategorie passt, bleibt sie erhalten
+      if (t.ohneKategorie) {
+        kategorien.appendChild(wahlKnopf('Farbe behalten', t.kategorie === '', () => { t.kategorie = ''; kategorienZeichnen(); }, farbwert(t.farbe)));
+      }
       zustand.kategorien.forEach((k) => {
         kategorien.appendChild(wahlKnopf(k.name, t.kategorie === k.id, () => { t.kategorie = k.id; kategorienZeichnen(); }, farbwert(k.farbe)));
       });
@@ -1294,22 +1313,26 @@
       if (!t.datum) { meldung('Bitte ein Datum wählen.'); return; }
       if (!t.ganztags && (!t.beginn || !t.ende)) { meldung('Bitte Beginn und Ende wählen.'); return; }
       knopfEl.disabled = true;
-      knopfEl.textContent = 'Trage ein …';
+      knopfEl.textContent = aendern ? 'Speichere …' : 'Trage ein …';
       const daten = {
         titel: t.titel.trim(), datum: t.datum, bis: t.bis || t.datum, ganztags: t.ganztags,
         beginn: t.beginn, ende: t.ende, ort: t.ort.trim(), kategorie: t.kategorie,
         erinnerungen: t.ganztags ? t.erinnerungenGanz : t.erinnerungenZeit
       };
-      api({ aktion: 'terminEintragen', daten: JSON.stringify(daten) }).then((d) => {
+      const anfrage = { aktion: aendern ? 'terminAendern' : 'terminEintragen', daten: JSON.stringify(daten) };
+      if (aendern) { anfrage.id = t.id; }
+      api(anfrage).then((d) => {
         zustand.cache = {};
         const teile = t.datum.split('-');
         zustand.ansicht = 'tag';
         zustand.datum = new Date(+teile[0], +teile[1] - 1, +teile[2]);
         ebeneSchliessen();
-        meldung('Termin eingetragen.', { text: 'Rückgängig', fn: () => rueckgaengig(d.stapel) });
+        if (!aendern) { meldung('Termin eingetragen.', { text: 'Rückgängig', fn: () => rueckgaengig(d.stapel) }); }
+        else if (d.warnung) { meldung(d.warnung, null, 10000); }
+        else { meldung('Termin geändert.'); }
       }).catch((e) => {
         knopfEl.disabled = false;
-        knopfEl.textContent = 'Eintragen';
+        knopfEl.textContent = aendern ? 'Speichern' : 'Eintragen';
         meldung('Fehler: ' + e.message, null, 8000);
       });
     }
@@ -1318,7 +1341,7 @@
     ganzZeichnen();
 
     ebeneZeigen([
-      ebeneKopf('Neuer Termin', knopf('Abbrechen', ebeneSchliessen)),
+      ebeneKopf(aendern ? 'Termin ändern' : 'Neuer Termin', knopf(aendern ? 'Zurück' : 'Abbrechen', aendern ? () => terminAnzeigen(t.id) : ebeneSchliessen)),
       feld('Was', titel),
       feld('Für wen', h('div', null, kategorien,
         h('button', { type: 'button', class: 'knopf leise', style: 'margin:4px 0 0 -8px', onclick: () => { werteUebernehmen(); kategorienBearbeiten(() => terminFormular(t)); } }, 'Farben und Kategorien bearbeiten'))),
@@ -1327,7 +1350,99 @@
       feld('Wo', ort),
       feld('Erinnerung', h('div', null, erinnerungen,
         h('p', { class: 'hinweis', text: 'Google erinnert das Konto, mit dem die App eingerichtet ist.' })))
-    ], h('div', { class: 'fuss' }, h('div', { class: 'text' }), knopf('Eintragen', speichern, 'primaer')));
+    ], h('div', { class: 'fuss' }, h('div', { class: 'text' }), knopf(aendern ? 'Speichern' : 'Eintragen', speichern, 'primaer')));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Termin ansehen, ändern, löschen
+  // ---------------------------------------------------------------------------
+
+  function wannText(start, ende, ganztags) {
+    const tag = WT_LANG[start.getDay()] + ', ' + datumOhneTag(start);
+    if (ganztags) {
+      const letzter = plusTage(ende, -1);
+      if (gleicherTag(letzter, start)) { return tag + ' · ganztägig'; }
+      return tag + ' bis ' + WT_LANG[letzter.getDay()] + ', ' + datumOhneTag(letzter) + ' · ganztägig';
+    }
+    const bis = zeit(ende) + (gleicherTag(start, ende) ? '' : ' am Folgetag');
+    return tag + ' · ' + zeit(start) + ' – ' + bis;
+  }
+
+  // Google liefert ganztägige Termine als Mitternacht in der Zeitzone des Kalenders
+  function tagRunden(d) { return tagBeginn(new Date(d.getTime() + 12 * 3600000)); }
+
+  function terminAnzeigen(id) {
+    const kopf = () => ebeneKopf('Termin', knopf('Schließen', ebeneSchliessen));
+    ebeneZeigen([kopf(), h('p', { class: 'laden', text: 'Lade Termin …' })]);
+    api({ aktion: 'terminDetails', id: id }).then((d) => terminKarte(d.termin))
+      .catch((e) => ebeneZeigen([kopf(), h('p', { class: 'fehlertext', text: e.message })]));
+  }
+
+  function terminKarte(t) {
+    let start = new Date(t.start);
+    let ende = new Date(t.ende);
+    if (t.ganztags) {
+      start = tagRunden(start);
+      ende = tagRunden(ende);
+      if (ende <= start) { ende = plusTage(start, 1); }
+    }
+    let kategorie = null;
+    zustand.kategorien.forEach((k) => { if (!kategorie && k.farbe === t.farbe) { kategorie = k; } });
+    const zeilen = [];
+    const z = (beschriftung, inhalt) => zeilen.push(h('div', { class: 'd' }, h('span', { class: 'b', text: beschriftung }), h('span', { class: 'w' }, inhalt)));
+    z('Wann', wannText(start, ende, t.ganztags));
+    z('Für wen', h('span', { class: 'kat' }, h('i', { style: 'background:' + farbwert(t.farbe) }), kategorie ? kategorie.name : 'ohne Kategorie'));
+    if (t.ort) { z('Wo', t.ort); }
+    if (t.notiz) { z('Notiz', t.notiz); }
+    z('Erinnerung', (t.erinnerungen && t.erinnerungen.length)
+      ? t.erinnerungen.slice().sort((a, b) => b - a).map((m) => erinnerungText(m, t.ganztags)).join(', ')
+      : 'keine');
+
+    let loeschenSicher = false;
+    const knoepfe = h('div', { class: 'knopfreihe' });
+    function knoepfeZeichnen() {
+      leeren(knoepfe);
+      if (!t.aenderbar) {
+        knoepfe.appendChild(h('p', { class: 'hinweis', style: 'margin:0',
+          text: 'Das ist ein wiederkehrender Termin. Ändern und Löschen gehen nur im Google Kalender, damit nicht aus Versehen die ganze Reihe verschwindet.' }));
+        return;
+      }
+      knoepfe.appendChild(knopf('Ändern', () => {
+        const bisTag = t.ganztags ? plusTage(ende, -1) : start;
+        terminFormular({
+          id: t.id, titel: t.titel, datum: ymd(start), bis: ymd(bisTag), ganztags: t.ganztags,
+          beginn: zeit(start), ende: zeit(ende), ort: t.ort,
+          kategorie: kategorie ? kategorie.id : '', ohneKategorie: !kategorie, farbe: t.farbe,
+          erinnerungenZeit: t.ganztags ? STANDARD_ZEIT.slice() : t.erinnerungen.slice(),
+          erinnerungenGanz: t.ganztags ? t.erinnerungen.slice() : STANDARD_GANZ.slice()
+        });
+      }, 'primaer'));
+      knoepfe.appendChild(knopf(loeschenSicher ? 'Wirklich löschen?' : 'Löschen', (b) => {
+        if (!loeschenSicher) { loeschenSicher = true; knoepfeZeichnen(); return; }
+        b.disabled = true;
+        api({ aktion: 'terminLoeschen', id: t.id }).then((d) => {
+          zustand.cache = {};
+          ebeneSchliessen();
+          meldung('Gelöscht: ' + d.titel, { text: 'Rückgängig', fn: () => wiederherstellen(d.stapel) });
+        }).catch((e) => { b.disabled = false; meldung('Fehler: ' + e.message, null, 8000); });
+      }, 'gefahr'));
+    }
+    knoepfeZeichnen();
+
+    ebeneZeigen([
+      ebeneKopf(t.titel || '(ohne Titel)', knopf('Schließen', ebeneSchliessen)),
+      h('div', { class: 'dl' }, zeilen),
+      knoepfe
+    ]);
+  }
+
+  function wiederherstellen(stapel) {
+    if (!stapel) { return; }
+    api({ aktion: 'terminWiederherstellen', stapel: stapel }).then(() => {
+      zustand.cache = {};
+      zeichnen();
+      meldung('Wieder da.');
+    }).catch((e) => meldung('Fehler: ' + e.message, null, 8000));
   }
 
   function rueckgaengig(stapel) {
