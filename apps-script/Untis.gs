@@ -141,31 +141,80 @@ function untisWegeSuchen_(sitzung, kind) {
     return;
   }
 
-  // Teil 2: für jede gefundene Kennung die drei bekannten Wege probieren
+  // Teil 2: Woher kommen die Namen der Fächer, Räume und Lehrkräfte?
+  Logger.log('');
+  Logger.log('Verzeichnisse der Schule:');
+  [['getSubjects', 'Fächer'], ['getRooms', 'Räume'], ['getKlassen', 'Klassen']].forEach(function (paar) {
+    untisVersuch_('  ' + paar[1] + ' (' + paar[0] + ')', function () {
+      var liste = untisRufen_(sitzung, paar[0], {}).ergebnis || [];
+      return liste.length + ' Einträge, zum Beispiel: ' + JSON.stringify(liste.slice(0, 3));
+    });
+  });
+  untisVersuch_('  Lehrkräfte (getTeachers)', function () {
+    var liste = untisRufen_(sitzung, 'getTeachers', {}).ergebnis || [];
+    return liste.length + ' Einträge, Felder: ' + Object.keys(liste[0] || {}).join(', ');
+  });
+
+  // Teil 3: für jede gefundene Kennung die Wege im Einzelnen ansehen
   gefunden.slice(0, 4).forEach(function (ziel) {
     Logger.log('');
     Logger.log('Stundenplan für Kennung ' + ziel.id +
       (ziel.name ? ' (' + ziel.name + ')' : '') + ', gefunden über: ' + ziel.woher);
 
     untisVersuch_('  klassischer Weg (getTimetable, Typ 5)', function () {
-      return untisStundenplanZeigen_(untisStundenplan_(sitzung, ziel.id, 5, heute, bis));
+      var roh = untisRufen_(sitzung, 'getTimetable', untisPlanFrage_(ziel.id, 5, heute, bis)).ergebnis || [];
+      if (!roh.length) { return 'keine Stunden geliefert'; }
+      return roh.length + ' Stunden. So sieht eine davon aus:\n    ' +
+        JSON.stringify(roh[0]).slice(0, 700);
     });
 
     untisVersuch_('  Weg der Webseite (weekly/data)', function () {
       var a = untisHolen_(sitzung, '/WebUntis/api/public/timetable/weekly/data' +
         '?elementType=5&elementId=' + encodeURIComponent(ziel.id) +
         '&date=' + untisIso_(heute) + '&formatId=1');
-      return untisWochenplanZaehlen_(a.daten);
-    });
-
-    untisVersuch_('  neue Adresse (timetable/entries)', function () {
-      var a = untisHolen_(sitzung, '/WebUntis/api/rest/view/v1/timetable/entries' +
-        '?start=' + untisIso_(heute) + '&end=' + untisIso_(bis) +
-        '&format=2&resourceType=STUDENT&resources=' + encodeURIComponent(ziel.id) +
-        '&timetableType=MY&layout=START_TIME');
-      return a.kurz;
+      return untisWocheZeigen_(a.daten, ziel.id);
     });
   });
+}
+
+// Zeigt die ersten Stunden aus der Antwort der Wochenplan-Adresse, mit Namen
+function untisWocheZeigen_(daten, id) {
+  var d = daten && daten.data && daten.data.result && daten.data.result.data;
+  if (!d) { throw new Error('unerwarteter Aufbau der Antwort'); }
+
+  var namen = {};
+  (d.elements || []).forEach(function (e) {
+    if (e && e.id) { namen[e.type + '/' + e.id] = e.longName || e.displayname || e.name || ''; }
+  });
+
+  var stunden = [];
+  var topf = d.elementPeriods || {};
+  Object.keys(topf).forEach(function (schl) {
+    if (Array.isArray(topf[schl])) { stunden = stunden.concat(topf[schl]); }
+  });
+  if (!stunden.length) { throw new Error('antwortet, liefert aber keine Stunden'); }
+
+  stunden.sort(function (a, b) {
+    return (a.date * 10000 + a.startTime) - (b.date * 10000 + b.startTime);
+  });
+
+  function teile(stunde, typ) {
+    return (stunde.elements || []).filter(function (e) { return e.type === typ; })
+      .map(function (e) { return namen[typ + '/' + e.id] || ('Nr. ' + e.id); }).join(', ');
+  }
+
+  var zeilen = stunden.slice(0, 6).map(function (s) {
+    return '\n    ' + untisDatumLesbar_(s.date) + '  ' + untisUhrzeit_(s.startTime) + '-' + untisUhrzeit_(s.endTime) +
+      '  ' + (teile(s, 3) || '?') +
+      (teile(s, 4) ? ' (' + teile(s, 4) + ')' : '') +
+      (teile(s, 2) ? ' bei ' + teile(s, 2) : '') +
+      '  [' + (s.cellState || '?') + ']' +
+      (s.substText ? ' ' + s.substText : '') +
+      (s.lessonText ? ' ' + s.lessonText : '');
+  });
+
+  return stunden.length + ' Stunden, ' + (d.elements || []).length + ' Namen dazu:' + zeilen.join('') +
+    (stunden.length > 6 ? '\n    … und ' + (stunden.length - 6) + ' weitere' : '');
 }
 
 function untisVersuch_(was, fn) {
@@ -181,19 +230,6 @@ function untisZeigen_(liste) {
   return ': ' + liste.map(function (e) {
     return (e.name ? e.name + ' ' : '') + '(' + e.id + ')';
   }).join(', ');
-}
-
-// Zählt die Stunden in der Antwort der Wochenplan-Adresse
-function untisWochenplanZaehlen_(daten) {
-  var d = daten && daten.data && daten.data.result && daten.data.result.data;
-  if (!d) { throw new Error('unerwarteter Aufbau der Antwort'); }
-  var zahl = 0;
-  var topf = d.elementPeriods || {};
-  Object.keys(topf).forEach(function (schl) {
-    if (Array.isArray(topf[schl])) { zahl += topf[schl].length; }
-  });
-  if (!zahl) { throw new Error('antwortet, liefert aber keine Stunden'); }
-  return zahl + ' Stunden in dieser Woche';
 }
 
 function untisStundenplanZeigen_(stunden) {
@@ -293,15 +329,19 @@ function untisAbmelden_(sitzung) {
   try { untisRufen_(sitzung, 'logout', {}); } catch (err) { /* nicht schlimm */ }
 }
 
-function untisStundenplan_(sitzung, id, typ, von, bis) {
-  var antwort = untisRufen_(sitzung, 'getTimetable', {
+function untisPlanFrage_(id, typ, von, bis) {
+  return {
     options: {
       startDate: Number(untisDatum_(von)), endDate: Number(untisDatum_(bis)),
       element: { id: Number(id), type: Number(typ) },
       onlyBaseTimetable: false, showBooking: true, showInfo: true,
       showSubstText: true, showLsText: true, showStudentgroup: true
     }
-  });
+  };
+}
+
+function untisStundenplan_(sitzung, id, typ, von, bis) {
+  var antwort = untisRufen_(sitzung, 'getTimetable', untisPlanFrage_(id, typ, von, bis));
   var liste = (antwort.ergebnis || []).map(function (s) {
     var code = String(s.code || '');
     return {
