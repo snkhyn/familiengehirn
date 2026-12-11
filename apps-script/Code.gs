@@ -46,6 +46,11 @@ function doGet(e) {
     if (aktion === 'kategorien') { return antwort_({ ok: true, kategorien: kategorienLesen_() }); }
     if (aktion === 'kategorienSpeichern') { return antwort_(kategorienSpeichern_(JSON.parse(p.daten || '[]'))); }
     if (aktion === 'kategorienAusKalender') { return antwort_(kategorienAusKalender_()); }
+    if (aktion === 'busse') { return antwort_(busse_()); }
+    if (aktion === 'busAbfahrten') { return antwort_(busAbfahrten_(JSON.parse(p.halt || '{}'))); }
+    if (aktion === 'busHaltestellen') { return antwort_(busHaltestellen_(p.suche || '')); }
+    if (aktion === 'busseSpeichern') { return antwort_(busseSpeichern_(JSON.parse(p.daten || '[]'))); }
+    if (aktion === 'busHeuteAus') { return antwort_(busHeuteAus_(p.an === '1')); }
 
     return antwort_({ ok: false, fehler: 'Unbekannte Aktion: ' + aktion });
   } catch (err) {
@@ -681,6 +686,272 @@ function passend_(liste, gesucht, was) {
       liste.slice(0, 40).map(function (x) { return x.name; }).join(', '));
   }
   return treffer[0];
+}
+
+// ---------------------------------------------------------------------------
+// Schulbusse: Abfahrt mit Verspätung und Ausfall (VBN, OpenTripPlanner-Schnittstelle)
+// Braucht VBN_SCHLUESSEL in "Einstellungen.gs" (kostenlos, Mail an api@vbn.de).
+// Angezeigt wird nur an den eingestellten Wochentagen, nicht in den Ferien und an Feiertagen
+// (Niedersachsen, Daten von openholidaysapi.org).
+// ---------------------------------------------------------------------------
+
+var BUS_BASIS = 'http://gtfsr.vbn.de/api/routers/connect';
+var BUS_HALT_START = { name: 'Scharmbeckstotel(OHZ) Schule', lat: 53.204086, lon: 8.7565751, ids: [] };
+var BUS_START = [
+  { id: 'tammo', name: 'Tammo', halt: BUS_HALT_START, linie: '680', zeit: '07:38', richtung: '', tage: [1, 2, 3, 4, 5] },
+  { id: 'meta', name: 'Meta', halt: BUS_HALT_START, linie: '662', zeit: '07:22', richtung: '', tage: [1, 2, 3, 4, 5] }
+];
+var BUS_ANZEIGE_AB = '06:00';     // ab wann morgens die Busse oben stehen
+var BUS_NACHLAUF_MIN = 2;         // so lange nach der Abfahrt bleibt die Zeile stehen
+
+function busSchluessel_() {
+  return typeof VBN_SCHLUESSEL !== 'undefined' && VBN_SCHLUESSEL ? String(VBN_SCHLUESSEL) : '';
+}
+
+function busseLesen_() {
+  var roh = PropertiesService.getScriptProperties().getProperty('busse');
+  return roh ? JSON.parse(roh) : JSON.parse(JSON.stringify(BUS_START));
+}
+
+function busseSpeichern_(liste) {
+  if (!Array.isArray(liste) || liste.length > 8) { throw new Error('Ungültige Bus-Einstellungen.'); }
+  var gesehen = {};
+  var sauber = liste.map(function (b, i) {
+    var name = String(b.name || '').trim().slice(0, 30);
+    if (!name) { throw new Error('Bitte einen Namen angeben.'); }
+    if (!zeitGueltig_(b.zeit)) { throw new Error('Bitte einen Bus auswählen.'); }
+    var id = /^[a-z0-9]{1,24}$/i.test(String(b.id || '')) && !gesehen[b.id] ? String(b.id) : 'b' + new Date().getTime().toString(36) + i;
+    gesehen[id] = true;
+    var h = b.halt || {};
+    return {
+      id: id, name: name,
+      halt: { name: String(h.name || '').slice(0, 80), lat: Number(h.lat) || 0, lon: Number(h.lon) || 0,
+              ids: (h.ids || []).map(String).slice(0, 6) },
+      linie: String(b.linie || '').slice(0, 10), zeit: b.zeit, richtung: String(b.richtung || '').slice(0, 80),
+      tage: (b.tage || []).map(Number).filter(function (t) { return t >= 0 && t <= 6; })
+    };
+  });
+  PropertiesService.getScriptProperties().setProperty('busse', JSON.stringify(sauber));
+  CacheService.getScriptCache().remove('busse');
+  return { ok: true, busse: sauber };
+}
+
+function busHeuteAus_(an) {
+  var props = PropertiesService.getScriptProperties();
+  if (an) { props.setProperty('busAusAm', ymd_(heute_())); } else { props.deleteProperty('busAusAm'); }
+  CacheService.getScriptCache().remove('busse');
+  return busse_();
+}
+
+// Stand der Busse für heute. Wird höchstens alle 50 Sekunden wirklich beim VBN abgefragt.
+function busse_() {
+  var liste = busseLesen_();
+  var antwort = { ok: true, busse: liste, schluessel: !!busSchluessel_(), fahrten: [], schulfrei: '' };
+  var heute = heute_();
+  var frei = schulfrei_(heute);
+  if (PropertiesService.getScriptProperties().getProperty('busAusAm') === ymd_(heute)) { frei = 'Heute ausgeblendet'; }
+  antwort.schulfrei = frei;
+  if (frei || !antwort.schluessel) { return antwort; }
+
+  var cache = CacheService.getScriptCache();
+  var alt = cache.get('busse');
+  if (alt) { antwort.fahrten = JSON.parse(alt); return antwort; }
+
+  var jetzt = new Date();
+  var abfahrtenJeHalt = {};
+  antwort.fahrten = liste.filter(function (b) { return b.tage.indexOf(heute.getDay()) >= 0; }).map(function (b) {
+    var f = { id: b.id, name: b.name, linie: b.linie, plan: b.zeit, status: 'unbekannt' };
+    try {
+      var schl = JSON.stringify(b.halt.ids.length ? b.halt.ids : [b.halt.lat, b.halt.lon]);
+      if (!abfahrtenJeHalt[schl]) { abfahrtenJeHalt[schl] = busAbfahrtenAm_(b.halt, heute); }
+      var alle = abfahrtenJeHalt[schl].filter(function (a) {
+        return a.linie === b.linie && a.plan === b.zeit && (!b.richtung || a.richtung === b.richtung);
+      });
+      if (!alle.length) { f.status = 'nichtImPlan'; return f; }
+      // Gleiche Linie zur gleichen Minute in beide Richtungen: nicht raten
+      var richtungen = {};
+      alle.forEach(function (a) { richtungen[a.richtung] = true; });
+      if (Object.keys(richtungen).length > 1) { f.status = 'mehrdeutig'; return f; }
+      var treffer = alle[0];
+      f.richtung = treffer.richtung;
+      f.erwartet = treffer.erwartet;
+      f.verspaetung = treffer.verspaetung;
+      f.status = treffer.ausfall ? 'ausfall' : (treffer.live ? 'live' : 'ohneLive');
+      f.weg = jetzt.getTime() > treffer.erwartetMs + BUS_NACHLAUF_MIN * 60000;
+    } catch (err) {
+      f.status = 'fehler';
+      f.fehler = String((err && err.message) || err);
+    }
+    return f;
+  });
+  cache.put('busse', JSON.stringify(antwort.fahrten), 50);
+  return antwort;
+}
+
+// Alle Abfahrten an einer Haltestelle (beide Straßenseiten) an einem Tag, mit Echtzeit
+function busAbfahrtenAm_(halt, tag) {
+  var ids = busHaltIds_(halt);
+  var datum = Utilities.formatDate(tag, Session.getScriptTimeZone(), 'yyyyMMdd');
+  var tz = Session.getScriptTimeZone();
+  var liste = [];
+  ids.forEach(function (id) {
+    var linien = busLinienAmHalt_(id);
+    var muster = busAnfrage_('/index/stops/' + encodeURIComponent(id) + '/stoptimes/' + datum, { omitNonPickups: 'true' }) || [];
+    muster.forEach(function (m) {
+      var linie = linien[m.pattern && m.pattern.routeId] || '';
+      (m.times || []).forEach(function (t) {
+        if (t.scheduledDeparture < 0) { return; }
+        var planMs = (t.serviceDay + t.scheduledDeparture) * 1000;
+        var echt = t.realtimeDeparture >= 0 ? t.realtimeDeparture : t.scheduledDeparture;
+        var erwartetMs = (t.serviceDay + echt) * 1000;
+        liste.push({
+          linie: linie,
+          plan: Utilities.formatDate(new Date(planMs), tz, 'HH:mm'),
+          erwartet: Utilities.formatDate(new Date(erwartetMs), tz, 'HH:mm'),
+          erwartetMs: erwartetMs,
+          verspaetung: t.realtime ? Math.round((echt - t.scheduledDeparture) / 60) : 0,
+          live: !!t.realtime,
+          ausfall: t.realtimeState === 'CANCELED',
+          richtung: String(t.headsign || ''),
+          halt: id
+        });
+      });
+    });
+  });
+  liste.sort(function (a, b) { return a.plan < b.plan ? -1 : (a.plan > b.plan ? 1 : (a.linie < b.linie ? -1 : 1)); });
+  return liste;
+}
+
+// Für die Einstellungen: Abfahrten am nächsten Schultag
+function busAbfahrten_(halt) {
+  if (!busSchluessel_()) { throw new Error('Für die Busse fehlt der VBN-Schlüssel in "Einstellungen.gs".'); }
+  var tag = heute_();
+  for (var i = 0; i < 14 && (schulfrei_(tag) || tag.getDay() === 0 || tag.getDay() === 6); i++) {
+    tag = new Date(tag.getFullYear(), tag.getMonth(), tag.getDate() + 1);
+  }
+  var abfahrten = busAbfahrtenAm_(halt, tag).map(function (a) {
+    return { linie: a.linie, plan: a.plan, richtung: a.richtung };
+  });
+  var gesehen = {};
+  abfahrten = abfahrten.filter(function (a) {
+    var k = a.linie + '|' + a.plan + '|' + a.richtung;
+    if (gesehen[k]) { return false; }
+    gesehen[k] = true;
+    return true;
+  });
+  return { ok: true, datum: ymd_(tag), halt: halt, abfahrten: abfahrten };
+}
+
+function busHaltestellen_(suche) {
+  if (!busSchluessel_()) { throw new Error('Für die Busse fehlt der VBN-Schlüssel in "Einstellungen.gs".'); }
+  suche = String(suche).trim();
+  if (suche.length < 3) { return { ok: true, haltestellen: [] }; }
+  var r = busAnfrage_('/geocode', { query: suche, autocomplete: 'true', stops: 'true', corners: 'false', clusters: 'false' }, true);
+  if (r === null) { throw new Error('Die Haltestellensuche bietet der VBN nicht an.'); }
+  var nachName = {};
+  var liste = [];
+  (r || []).forEach(function (x) {
+    var name = String(x.description || '').replace(/\s*\(.*\)$/, '');
+    if (!nachName[name]) { nachName[name] = { name: name, lat: x.lat, lon: x.lng, ids: [] }; liste.push(nachName[name]); }
+    if (x.id && nachName[name].ids.length < 6) { nachName[name].ids.push(String(x.id)); }   // beide Straßenseiten
+  });
+  return { ok: true, haltestellen: liste.slice(0, 12) };
+}
+
+// Kennungen der Haltestelle (meist zwei: eine pro Straßenseite)
+function busHaltIds_(halt) {
+  if (halt.ids && halt.ids.length) { return halt.ids; }
+  var cacheSchl = 'halt_' + halt.lat + '_' + halt.lon;
+  var props = PropertiesService.getScriptProperties();
+  var gemerkt = props.getProperty(cacheSchl);
+  if (gemerkt) { return JSON.parse(gemerkt); }
+  var nah = busAnfrage_('/index/stops', { lat: halt.lat, lon: halt.lon, radius: 150 }) || [];
+  if (!nah.length) { throw new Error('Keine Haltestelle bei ' + halt.name + ' gefunden.'); }
+  nah.sort(function (a, b) { return (a.dist || 0) - (b.dist || 0); });
+  var name = nah[0].name;
+  var ids = nah.filter(function (s) { return s.name === name; }).map(function (s) { return s.id; }).slice(0, 6);
+  props.setProperty(cacheSchl, JSON.stringify(ids));
+  return ids;
+}
+
+// Liniennummern an einer Haltestelle (routeId -> "680"), eine Woche gemerkt
+function busLinienAmHalt_(id) {
+  var cache = CacheService.getScriptCache();
+  var schl = 'linien_' + id;
+  var gemerkt = cache.get(schl);
+  if (gemerkt) { return JSON.parse(gemerkt); }
+  var karte = {};
+  (busAnfrage_('/index/stops/' + encodeURIComponent(id) + '/routes', {}) || []).forEach(function (r) {
+    karte[r.id] = String(r.shortName || r.longName || '');
+  });
+  cache.put(schl, JSON.stringify(karte), 21600);
+  return karte;
+}
+
+function busAnfrage_(pfad, params, nullBei404) {
+  var teile = [];
+  Object.keys(params || {}).forEach(function (k) { teile.push(k + '=' + encodeURIComponent(params[k])); });
+  var url = BUS_BASIS + pfad + (teile.length ? '?' + teile.join('&') : '');
+  var schluessel = busSchluessel_();
+  var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { Authorization: schluessel, Accept: 'application/json' } });
+  if (r.getResponseCode() === 401 || r.getResponseCode() === 403) {
+    r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + schluessel, Accept: 'application/json' } });
+  }
+  if (r.getResponseCode() === 404 && nullBei404) { return null; }
+  if (r.getResponseCode() === 401 || r.getResponseCode() === 403) { throw new Error('Der VBN lehnt den Schlüssel ab.'); }
+  if (r.getResponseCode() !== 200) { throw new Error('VBN-Auskunft: Fehler ' + r.getResponseCode() + '.'); }
+  return JSON.parse(r.getContentText());
+}
+
+// Zum Prüfen von Hand: zeigt im Protokoll, was der VBN für die Haltestelle liefert
+function busTest() {
+  var b = busseLesen_()[0];
+  var ids = busHaltIds_(b.halt);
+  Logger.log('Haltestelle ' + b.halt.name + ': ' + ids.join(', '));
+  Logger.log('Linien: ' + JSON.stringify(busLinienAmHalt_(ids[0])));
+  busAbfahrtenAm_(b.halt, heute_()).filter(function (a) { return a.plan >= '06:00' && a.plan <= '09:00'; })
+    .forEach(function (a) {
+      Logger.log(a.plan + ' ' + a.linie + ' → ' + a.richtung + (a.ausfall ? ' FÄLLT AUS' : '') +
+        (a.live ? ' (live, ' + a.verspaetung + ' Min)' : ' (ohne Live-Daten)'));
+    });
+  Logger.log('Heute schulfrei: ' + (schulfrei_(heute_()) || 'nein'));
+}
+
+// ---------------------------------------------------------------------------
+// Ferien und Feiertage in Niedersachsen (openholidaysapi.org), eine Woche gemerkt
+// ---------------------------------------------------------------------------
+
+function schulfrei_(tag) {
+  var d = ymd_(tag);
+  var frei = '';
+  ferienLesen_().forEach(function (f) { if (!frei && d >= f.von && d <= f.bis) { frei = f.name; } });
+  return frei;
+}
+
+function ferienLesen_() {
+  var props = PropertiesService.getScriptProperties();
+  var roh = props.getProperty('ferien');
+  var gespeichert = roh ? JSON.parse(roh) : null;
+  if (gespeichert && new Date().getTime() - gespeichert.zeit < 7 * TAG_MS) { return gespeichert.liste; }
+  try {
+    var jahr = new Date().getFullYear();
+    var liste = [];
+    ['SchoolHolidays', 'PublicHolidays'].forEach(function (art) {
+      var url = 'https://openholidaysapi.org/' + art + '?countryIsoCode=DE&subdivisionCode=DE-NI&languageIsoCode=DE' +
+        '&validFrom=' + jahr + '-01-01&validTo=' + (jahr + 1) + '-12-31';
+      var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { Accept: 'application/json' } });
+      if (r.getResponseCode() !== 200) { throw new Error('Ferien-Dienst: Fehler ' + r.getResponseCode()); }
+      JSON.parse(r.getContentText()).forEach(function (f) {
+        var name = ((f.name || [])[0] || {}).text || (art === 'SchoolHolidays' ? 'Ferien' : 'Feiertag');
+        liste.push({ von: String(f.startDate).slice(0, 10), bis: String(f.endDate).slice(0, 10), name: name });
+      });
+    });
+    props.setProperty('ferien', JSON.stringify({ zeit: new Date().getTime(), liste: liste }));
+    return liste;
+  } catch (err) {
+    // Ohne Ferien-Daten lieber die Busse zeigen als sie zu verstecken
+    return gespeichert ? gespeichert.liste : [];
+  }
 }
 
 // ---------------------------------------------------------------------------

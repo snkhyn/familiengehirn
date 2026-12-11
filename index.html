@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Familie">
 <meta name="format-detection" content="telephone=no">
 <title>Familiengehirn</title>
@@ -12,10 +12,11 @@
   [hidden] { display: none !important; }
   * { box-sizing: border-box; }
   html, body { margin: 0; padding: 0; }
+  html { background: #f5e9e2; }
   body {
     font-family: -apple-system, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
-    background: #f6f4ef;
-    color: #1d1d1b;
+    color: #1d1b22;
+    min-height: 100%;
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
     -webkit-font-smoothing: antialiased;
@@ -23,137 +24,236 @@
   button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; -webkit-appearance: none; padding: 0; }
   input { font: inherit; color: inherit; }
 
-  /* ---------- Kopf: Uhrzeit und Datum ---------- */
-  .kopf { padding: 28px 44px 4px; }
-  .uhr { font-size: 104px; font-weight: 200; line-height: 0.95; letter-spacing: -0.035em; }
-  .datum { font-size: 32px; margin-top: 10px; }
-  .datum .wt { font-weight: 600; }
-  .datum .rest { font-weight: 300; color: #77726a; }
+  /* ---------- Himmel: der Hintergrund folgt der Tageszeit ---------- */
+  #himmel { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; }
+  #himmel, .ebene {
+    background-color: #f5e9e2;
+    background-image:
+      radial-gradient(circle at 10% 8%, rgba(255, 190, 150, 0.9) 0, rgba(255, 190, 150, 0) 45%),
+      radial-gradient(circle at 88% 22%, rgba(255, 222, 150, 0.8) 0, rgba(255, 222, 150, 0) 42%),
+      radial-gradient(circle at 70% 78%, rgba(195, 182, 255, 0.6) 0, rgba(195, 182, 255, 0) 45%),
+      radial-gradient(circle at 8% 92%, rgba(170, 200, 255, 0.55) 0, rgba(170, 200, 255, 0) 42%);
+  }
+  html.himmel-tag #himmel, html.himmel-tag .ebene {
+    background-color: #eef1f6;
+    background-image:
+      radial-gradient(circle at 88% 8%, rgba(170, 200, 255, 0.8) 0, rgba(170, 200, 255, 0) 45%),
+      radial-gradient(circle at 12% 28%, rgba(255, 246, 228, 0.95) 0, rgba(255, 246, 228, 0) 45%),
+      radial-gradient(circle at 60% 82%, rgba(205, 195, 255, 0.5) 0, rgba(205, 195, 255, 0) 42%),
+      radial-gradient(circle at 8% 95%, rgba(255, 210, 175, 0.5) 0, rgba(255, 210, 175, 0) 40%);
+  }
+  html.himmel-abend #himmel, html.himmel-abend .ebene {
+    background-color: #ebdfe9;
+    background-image:
+      radial-gradient(circle at 12% 8%, rgba(255, 172, 190, 0.8) 0, rgba(255, 172, 190, 0) 45%),
+      radial-gradient(circle at 88% 20%, rgba(182, 162, 255, 0.85) 0, rgba(182, 162, 255, 0) 45%),
+      radial-gradient(circle at 75% 78%, rgba(255, 200, 140, 0.7) 0, rgba(255, 200, 140, 0) 42%),
+      radial-gradient(circle at 8% 90%, rgba(150, 170, 255, 0.55) 0, rgba(150, 170, 255, 0) 42%);
+  }
+  html.himmel-nacht { background: #0d0b16; }
+  html.himmel-nacht #himmel, html.himmel-nacht .ebene {
+    background-color: #0d0b16;
+    background-image:
+      radial-gradient(circle at 15% 10%, rgba(92, 70, 190, 0.7) 0, rgba(92, 70, 190, 0) 45%),
+      radial-gradient(circle at 90% 30%, rgba(170, 60, 120, 0.5) 0, rgba(170, 60, 120, 0) 45%),
+      radial-gradient(circle at 20% 85%, rgba(40, 80, 180, 0.55) 0, rgba(40, 80, 180, 0) 45%),
+      radial-gradient(circle at 80% 90%, rgba(200, 110, 60, 0.3) 0, rgba(200, 110, 60, 0) 40%);
+  }
 
-  /* Störer: Müll rausstellen, Geburtstage */
-  .stoerer { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; margin-top: 22px; }
-  .stoerer .s { border-radius: 18px; padding: 13px 24px 15px; margin: 0 12px 12px 0; }
-  .stoerer .s .l { display: block; font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(29, 29, 27, 0.62); }
-  .stoerer .s .t { display: block; font-size: 30px; font-weight: 600; margin-top: 2px; letter-spacing: -0.01em; }
-  .stoerer.klein { margin-top: 12px; }
-  .stoerer.klein .s { padding: 9px 16px 11px; border-radius: 14px; }
+  /* ---------- Glas ---------- */
+  .busse, .karte, .tk, .stoerer .s, .unten, .fuss, .abfahrten, .auswahl, .vorlage, .eigene, .schluessel {
+    background: rgba(255, 255, 255, 0.46);
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.95), inset 0 -1px 1px rgba(0, 0, 0, 0.03), 0 8px 24px rgba(60, 40, 90, 0.10);
+  }
+  /* Kein Weichzeichner (schont das alte iPad). Leiste und Fuß sind dafür deckender, damit nichts durchscheint. */
+  .unten, .fuss { background: rgba(250, 246, 248, 0.9); }
+
+  /* ---------- Kopf: Uhr, Busse, Datum, Störer ---------- */
+  .kopf { padding: 44px 40px 0; }
+  .kopf-zeile { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-justify-content: space-between; justify-content: space-between; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+  .uhr { font-size: 100px; font-weight: 200; line-height: 0.95; letter-spacing: -0.035em; }
+  .datum { font-size: 28px; margin-top: 6px; }
+  .datum .wt { font-weight: 600; }
+  .datum .rest { font-weight: 300; color: rgba(29, 27, 34, 0.58); }
+  /* In Woche und Monat wird der Kopf klein, damit das Raster Platz hat */
+  html.ansicht-woche .kopf, html.ansicht-monat .kopf { padding-top: 36px; }
+  html.ansicht-woche .kopf-zeile, html.ansicht-monat .kopf-zeile { display: inline-block; vertical-align: baseline; }
+  html.ansicht-woche .uhr, html.ansicht-monat .uhr { font-size: 48px; font-weight: 300; line-height: 1; }
+  html.ansicht-woche .datum, html.ansicht-monat .datum { display: inline-block; font-size: 24px; margin: 0 0 0 16px; vertical-align: baseline; }
+  html.ansicht-woche .busse, html.ansicht-monat .busse, html.ansicht-woche .stoerer, html.ansicht-monat .stoerer { display: none; }
+
+  .busse { border-radius: 26px; padding: 6px 8px; margin-left: 20px; overflow: hidden; }
+  .busse:empty { display: none; }
+  .busse .b { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; width: 100%; text-align: left; padding: 9px 12px; }
+  .busse .b + .b { border-top: 1px solid rgba(255, 255, 255, 0.6); }
+  .busse .n { font-size: 18px; font-weight: 600; width: 88px; }
+  .busse .l { font-size: 14px; font-weight: 700; color: #fff; background: #1d1b22; border-radius: 7px; padding: 3px 7px; margin-right: 10px; }
+  .busse .z { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; margin-right: 12px; }
+  .busse .s { font-size: 16px; font-weight: 700; border-radius: 20px; padding: 4px 11px; margin-left: auto; white-space: nowrap; }
+  .busse .s.ok { color: #1f6f31; background: rgba(76, 175, 80, 0.22); }
+  .busse .s.spaet { color: #8f3d00; background: rgba(255, 160, 60, 0.3); }
+  .busse .s.aus { color: #fff; background: #c62828; }
+  .busse .s.grau { color: rgba(29, 27, 34, 0.55); font-weight: 500; padding-left: 0; padding-right: 4px; }
+  .busse .b.ausfall .z { text-decoration: line-through; color: rgba(29, 27, 34, 0.45); }
+
+  .stoerer { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; margin-top: 18px; }
+  .stoerer .s { border-radius: 24px; padding: 12px 22px 14px; margin: 0 12px 12px 0; }
+  .stoerer .s .l { display: block; font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+  .stoerer .s .l i { display: inline-block; width: 11px; height: 11px; border-radius: 6px; margin-right: 8px; }
+  .stoerer .s .t { display: block; font-size: 28px; font-weight: 600; margin-top: 2px; letter-spacing: -0.01em; }
+  .stoerer.klein { margin-top: 10px; }
+  .stoerer.klein .s { padding: 9px 16px 11px; border-radius: 18px; }
   .stoerer.klein .s .l { font-size: 12px; }
   .stoerer.klein .s .t { font-size: 21px; }
   .hinweis-tag { display: inline-block; font-size: 15px; font-weight: 600; padding: 3px 10px; border-radius: 8px; margin: 4px 0 0 10px; position: relative; top: -2px; }
 
   /* ---------- Inhalt ---------- */
-  main { padding: 0 44px 150px; }
-  .abschnitt { font-size: 15px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #9a948a; margin: 36px 0 4px; }
-  .titelzeile { font-size: 30px; font-weight: 600; margin: 34px 0 4px; }
-  .leer { font-size: 24px; color: #9a948a; font-weight: 300; margin: 16px 0; }
-  .laden { font-size: 20px; color: #9a948a; margin: 40px 0; }
+  main { padding: 0 40px 150px; }
+  .abschnitt { font-size: 14px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(29, 27, 34, 0.55); margin: 14px 0 6px; }
+  .titelzeile { font-size: 28px; font-weight: 600; margin: 24px 0 4px; }
+  .leer { font-size: 22px; color: rgba(29, 27, 34, 0.5); font-weight: 300; margin: 14px 0; }
+  .laden { font-size: 20px; color: rgba(29, 27, 34, 0.5); margin: 40px 0; }
   .fehlertext { color: #a3322a; font-size: 20px; margin: 30px 0 10px; }
+  .mehr { font-size: 14px; color: rgba(29, 27, 34, 0.55); margin: 6px 0 0; }
 
-  /* Tagesliste */
-  .zeile { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; padding: 15px 0; border-bottom: 1px solid #e6e1d7; }
-  .zeile .punkt { width: 16px; height: 16px; border-radius: 8px; margin-right: 22px; -webkit-flex-shrink: 0; flex-shrink: 0; position: relative; top: 1px; }
-  .zeile .zeit { width: 128px; -webkit-flex-shrink: 0; flex-shrink: 0; font-size: 22px; font-variant-numeric: tabular-nums; }
-  .zeile .zeit .bis { display: block; font-size: 17px; color: #9a948a; margin-top: 2px; }
-  .zeile .zeit.ganz { font-size: 17px; color: #9a948a; }
-  .zeile .was { font-size: 28px; line-height: 1.15; }
-  .zeile .info { display: block; font-size: 17px; color: #8a857c; margin-top: 4px; }
-  .zeile.vorbei { opacity: 0.38; }
-  .zeile.jetzt .zeit { font-weight: 700; }
+  .karte { border-radius: 28px; padding: 8px 22px 10px; margin-top: 18px; }
+  .karte > .abschnitt { margin-top: 12px; }
 
-  .kompakt .zeile { padding: 11px 0; }
-  .kompakt .zeile .punkt { width: 12px; height: 12px; border-radius: 6px; margin-right: 18px; }
-  .kompakt .zeile .zeit { font-size: 18px; width: 128px; }
-  .kompakt .zeile .zeit .bis { display: inline; font-size: 18px; color: #9a948a; margin: 0; }
+  /* Terminzeilen */
+  .zeile { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 13px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.6); }
+  .zeile:last-child { border-bottom: 0; }
+  .zeile .punkt { width: 6px; height: 30px; border-radius: 3px; margin-right: 18px; -webkit-flex-shrink: 0; flex-shrink: 0; }
+  .zeile .zeit { width: 168px; -webkit-flex-shrink: 0; flex-shrink: 0; font-size: 21px; font-variant-numeric: tabular-nums; }
+  .zeile .zeit .bis { color: rgba(29, 27, 34, 0.5); }
+  .zeile .zeit.ganz { font-size: 17px; color: rgba(29, 27, 34, 0.5); }
+  .zeile .was { font-size: 26px; line-height: 1.15; min-width: 0; }
+  .zeile .info { display: block; font-size: 16px; color: rgba(29, 27, 34, 0.55); margin-top: 2px; }
+  .zeile.vorbei { padding: 6px 0; opacity: 0.45; }
+  .zeile.vorbei .was, .zeile.vorbei .zeit { font-size: 18px; }
+  .zeile.vorbei .info { display: none; }
+  .zeile.vorbei .punkt { height: 16px; }
+  /* Der nächste Termin: groß, mit Countdown */
+  .zeile.naechster { background: rgba(255, 255, 255, 0.62); border-radius: 22px; padding: 16px 18px; margin: 6px -12px; border-bottom: 0;
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.95), 0 6px 18px rgba(60, 40, 90, 0.10); }
+  .zeile.naechster .was { font-size: 34px; font-weight: 600; }
+  .zeile.naechster .zeit { font-weight: 600; }
+  .zeile.naechster .punkt { height: 44px; }
+  .zeile .bald { display: block; font-size: 13px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #b4441a; margin-bottom: 2px; }
+
+  /* Woche: kompakte Zeilen */
+  .kompakt .zeile { padding: 10px 0; }
+  .kompakt .zeile .punkt { width: 5px; height: 22px; margin-right: 16px; }
+  .kompakt .zeile .zeit { font-size: 18px; width: 150px; }
   .kompakt .zeile .was { font-size: 21px; }
   .kompakt .zeile .info { display: inline; font-size: 16px; margin: 0 0 0 10px; }
-  .tagkopf { font-size: 19px; font-weight: 600; margin: 30px 0 2px; }
-  .tagkopf .rest { font-weight: 300; color: #77726a; }
-  .tagkopf.heute .marke { display: inline-block; background: #1d1d1b; color: #fff; border-radius: 6px; padding: 1px 8px; margin-right: 8px; font-size: 15px; position: relative; top: -1px; }
+  .tagkopf { font-size: 19px; font-weight: 600; margin: 24px 0 2px; }
+  .tagkopf .rest { font-weight: 300; color: rgba(29, 27, 34, 0.58); }
+  .tagkopf.heute .marke { display: inline-block; background: #1d1b22; color: #fff; border-radius: 6px; padding: 1px 8px; margin-right: 8px; font-size: 15px; position: relative; top: -1px; }
+
+  /* Die nächsten drei Tage als Karten nebeneinander */
+  .raster3 { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-column-gap: 14px; margin-top: 16px; }
+  .tk { border-radius: 24px; padding: 16px 18px 14px; min-height: 180px; }
+  .tk .tagkopf { margin: 0 0 8px; font-size: 18px; }
+  .tk .hinweis-tag { display: block; margin: 0 0 8px; top: 0; }
+  .tk .zeile { display: block; padding: 7px 0; border: 0; }
+  .tk .zeile .punkt { display: none; }
+  .tk .zeile .zeit { width: auto; font-size: 15px; color: rgba(29, 27, 34, 0.55); }
+  .tk .zeile .zeit .bis { color: inherit; }
+  .tk .zeile .was { font-size: 18px; line-height: 1.2; padding-left: 10px; border-left: 4px solid; display: block; margin-top: 2px; }
+  .tk .zeile .info { display: none; }
+  .tk .zeile.vorbei { opacity: 1; padding: 7px 0; }
+  .tk .zeile.vorbei .was { font-size: 18px; }
+  .tk .leer { font-size: 16px; margin: 6px 0; }
 
   /* Monat */
-  .monat { display: grid; grid-template-columns: repeat(7, 1fr); margin-top: 18px; border-top: 1px solid #e6e1d7; }
-  .monat .wtk { padding: 10px 6px; font-size: 13px; font-weight: 600; letter-spacing: 0.1em; color: #9a948a; text-transform: uppercase; }
-  .monat .zelle { cursor: pointer; min-height: 124px; padding: 8px 5px; border-top: 1px solid #e6e1d7; overflow: hidden; }
-  .monat .zelle.fremd { color: #c2bcb1; }
+  .monat { display: grid; grid-template-columns: repeat(7, 1fr); margin-top: 8px; }
+  .monat .wtk { padding: 10px 6px; font-size: 13px; font-weight: 700; letter-spacing: 0.1em; color: rgba(29, 27, 34, 0.5); text-transform: uppercase; }
+  .monat .zelle { cursor: pointer; min-height: 108px; padding: 8px 5px; border-top: 1px solid rgba(255, 255, 255, 0.6); overflow: hidden; }
+  .monat .zelle.fremd { opacity: 0.45; }
   .monat .zelle .nr { display: inline-block; min-width: 32px; padding: 3px 0; text-align: center; border-radius: 16px; font-size: 18px; font-weight: 600; margin-bottom: 4px; }
-  .monat .zelle.heute .nr { background: #1d1d1b; color: #fff; }
-  .chip { display: block; font-size: 12.5px; line-height: 1.3; padding: 2px 5px; margin-bottom: 3px; border-radius: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #1d1d1b; }
-  .monat .zelle.fremd .chip { opacity: 0.5; }
-  .mehr { font-size: 12px; color: #9a948a; }
+  .monat .zelle.heute .nr { background: #1d1b22; color: #fff; }
+  .chip { display: block; font-size: 12.5px; line-height: 1.3; padding: 2px 5px; margin-bottom: 3px; border-radius: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #1d1b22; }
 
-  /* ---------- Untere Leiste ---------- */
-  .unten { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(246, 244, 239, 0.97); border-top: 1px solid #e0dbd0; padding: 14px 24px 26px; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; z-index: 5; }
-  .segmente { display: -webkit-flex; display: flex; background: #e9e5dc; border-radius: 14px; padding: 4px; margin-right: 10px; }
-  .segmente button { padding: 12px 16px; border-radius: 11px; font-size: 18px; color: #5a564f; white-space: nowrap; }
-  .segmente button.aktiv { background: #fff; color: #1d1d1b; font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
-  .knopf { display: inline-block; padding: 14px 16px; border-radius: 14px; font-size: 18px; background: #fff; box-shadow: 0 0 0 1px #e0dbd0 inset; margin-left: 6px; line-height: 1.1; white-space: nowrap; }
+  /* ---------- Leiste unten: schwebt und blendet sich in Ruhe aus ---------- */
+  .unten { position: fixed; left: 18px; right: 18px; bottom: 16px; border-radius: 36px; padding: 10px 12px; overflow: hidden;
+    display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; z-index: 5;
+    -webkit-transition: opacity 0.5s, -webkit-transform 0.5s; transition: opacity 0.5s, transform 0.5s; }
+  html.ruhe .unten { opacity: 0; -webkit-transform: translateY(24px); transform: translateY(24px); pointer-events: none; }
+  .segmente { display: -webkit-flex; display: flex; background: rgba(255, 255, 255, 0.38); border-radius: 26px; padding: 4px; margin-right: 10px; }
+  .segmente button { padding: 12px 16px; border-radius: 22px; font-size: 18px; color: rgba(29, 27, 34, 0.7); white-space: nowrap; }
+  .segmente button.aktiv { background: rgba(255, 255, 255, 0.92); color: #1d1b22; font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+  .knopf { display: inline-block; padding: 14px 16px; border-radius: 26px; font-size: 18px; background: rgba(255, 255, 255, 0.5);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.9), 0 0 0 1px rgba(255, 255, 255, 0.65); margin-left: 6px; line-height: 1.1; white-space: nowrap; }
   .knopf.pfeil { width: 50px; padding-left: 0; padding-right: 0; text-align: center; font-size: 24px; line-height: 0.9; }
-  .knopf.primaer { background: #1d1d1b; color: #fff; box-shadow: none; font-weight: 600; }
+  .knopf.primaer { background: rgba(29, 27, 34, 0.88); color: #fff; box-shadow: none; font-weight: 600; }
   .knopf:disabled { opacity: 0.35; }
-  .knopf.leise { background: none; box-shadow: none; color: #77726a; padding-left: 8px; padding-right: 8px; }
+  .knopf.leise { background: none; box-shadow: none; color: rgba(29, 27, 34, 0.6); padding-left: 8px; padding-right: 8px; }
   .knopf.gefahr { color: #a3322a; }
   .abstand { -webkit-flex: 1; flex: 1; }
 
   /* ---------- Ebenen (Eintragen, Dienste, Einstellungen) ---------- */
-  .ebene { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: #f6f4ef; overflow-y: auto; -webkit-overflow-scrolling: touch; z-index: 10; }
-  .ebene-innen { padding: 34px 44px 160px; }
+  .ebene { position: fixed; top: 0; right: 0; bottom: 0; left: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; z-index: 10; }
+  .ebene-innen { padding: 52px 40px 170px; }
   .ebene-kopf { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
   .ebene-kopf h1 { font-size: 36px; font-weight: 600; margin: 0; letter-spacing: -0.01em; -webkit-flex: 1; flex: 1; }
-  .hinweis { font-size: 18px; color: #77726a; margin: 12px 0 0; line-height: 1.4; font-weight: 300; }
-  .fuss { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid #e0dbd0; padding: 16px 32px 26px; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; z-index: 11; }
+  .hinweis { font-size: 18px; color: rgba(29, 27, 34, 0.6); margin: 12px 0 0; line-height: 1.4; font-weight: 300; }
+  .fuss { position: fixed; left: 0; right: 0; bottom: 0; border-width: 1px 0 0; border-radius: 0; box-shadow: none; padding: 16px 32px 26px;
+    display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; z-index: 11; }
   .fuss .text { font-size: 20px; -webkit-flex: 1; flex: 1; }
 
   .feld { margin-top: 30px; }
-  .feld > .label { display: block; font-size: 15px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #9a948a; margin-bottom: 10px; }
-  .eingabe { display: block; width: 100%; font-size: 24px; padding: 14px 16px; border: 1px solid #ddd7cb; border-radius: 12px; background: #fff; -webkit-appearance: none; min-height: 58px; }
+  .feld > .label { display: block; font-size: 14px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: rgba(29, 27, 34, 0.55); margin-bottom: 10px; }
+  .eingabe { display: block; width: 100%; font-size: 24px; padding: 14px 16px; border: 1px solid rgba(255, 255, 255, 0.8); border-radius: 14px; background: rgba(255, 255, 255, 0.62); -webkit-appearance: none; min-height: 58px; }
   .eingabe.gross { font-size: 30px; padding: 16px 18px; }
   .zwei { display: -webkit-flex; display: flex; }
   .zwei > .feld { -webkit-flex: 1; flex: 1; }
   .zwei > .feld + .feld { margin-left: 16px; }
   .wahl { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
-  .wahl button { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 12px 18px 12px 14px; margin: 0 10px 10px 0; border-radius: 26px; background: #fff; box-shadow: 0 0 0 1px #ddd7cb inset; font-size: 19px; }
+  .wahl button { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; padding: 12px 18px 12px 14px; margin: 0 10px 10px 0; border-radius: 26px;
+    background: rgba(255, 255, 255, 0.5); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.75) inset; font-size: 19px; }
   .wahl button .punkt { width: 14px; height: 14px; border-radius: 7px; margin-right: 10px; }
-  .wahl button.aktiv { box-shadow: 0 0 0 3px #1d1d1b inset; font-weight: 600; }
+  .wahl button.aktiv { box-shadow: 0 0 0 3px #1d1b22 inset; font-weight: 600; }
   .wahl.ohne-punkt button { padding-left: 18px; }
-  .wahl.ohne-punkt button.aktiv { background: #1d1d1b; color: #fff; box-shadow: none; }
+  .wahl.ohne-punkt button.aktiv { background: #1d1b22; color: #fff; box-shadow: none; }
 
   /* Dienste */
   .vorlagen { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; margin-top: 26px; }
-  .vorlage { text-align: left; background: #fff; border-radius: 16px; padding: 14px 18px 14px 16px; margin: 0 10px 10px 0; box-shadow: 0 0 0 1px #e0dbd0 inset; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
-  .vorlage.aktiv { box-shadow: 0 0 0 3px #1d1d1b inset; }
+  .vorlage { text-align: left; border-radius: 18px; padding: 14px 18px 14px 16px; margin: 0 10px 10px 0; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+  .vorlage.aktiv { box-shadow: 0 0 0 3px #1d1b22 inset; }
   .vorlage .punkt { width: 16px; height: 16px; border-radius: 8px; margin-right: 14px; -webkit-flex-shrink: 0; flex-shrink: 0; }
   .vorlage .k { display: block; font-size: 24px; font-weight: 700; }
-  .vorlage .n { display: block; font-size: 14px; color: #77726a; margin-top: 2px; }
+  .vorlage .n { display: block; font-size: 14px; color: rgba(29, 27, 34, 0.6); margin-top: 2px; }
   .monatsleiste { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; margin-top: 26px; }
   .monatsleiste .name { font-size: 26px; font-weight: 600; -webkit-flex: 1; flex: 1; text-align: center; }
   .monatsleiste .knopf { margin-left: 0; }
-  .auswahl { display: grid; grid-template-columns: repeat(7, 1fr); margin-top: 14px; background: #fff; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px #e0dbd0 inset; }
-  .auswahl .wtk { padding: 10px 8px; font-size: 13px; font-weight: 600; letter-spacing: 0.1em; color: #9a948a; text-transform: uppercase; }
-  .auswahl .tag { cursor: pointer; min-height: 92px; padding: 8px; border-top: 1px solid #eee9df; }
+  .auswahl { display: grid; grid-template-columns: repeat(7, 1fr); margin-top: 14px; border-radius: 18px; overflow: hidden; }
+  .auswahl .wtk { padding: 10px 8px; font-size: 13px; font-weight: 700; letter-spacing: 0.1em; color: rgba(29, 27, 34, 0.5); text-transform: uppercase; }
+  .auswahl .tag { cursor: pointer; min-height: 92px; padding: 8px; border-top: 1px solid rgba(255, 255, 255, 0.6); }
   .auswahl .tag .nr { font-size: 19px; font-weight: 600; }
-  .auswahl .tag.fremd .nr, .auswahl .tag.vergangen .nr { color: #c2bcb1; }
-  .auswahl .tag .da { display: block; font-size: 12px; color: #9a948a; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .auswahl .tag.fremd .nr, .auswahl .tag.vergangen .nr { opacity: 0.4; }
+  .auswahl .tag .da { display: block; font-size: 12px; color: rgba(29, 27, 34, 0.55); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .auswahl .tag .neu { display: block; margin-top: 6px; border-radius: 8px; padding: 7px 2px; font-size: 18px; font-weight: 700; text-align: center; }
 
-  .vorschau .z { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; padding: 16px 0; border-bottom: 1px solid #e6e1d7; font-size: 21px; }
+  .vorschau .z { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; padding: 16px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.6); font-size: 21px; }
   .vorschau .z .d { width: 150px; -webkit-flex-shrink: 0; flex-shrink: 0; }
   .vorschau .z .t { width: 170px; -webkit-flex-shrink: 0; flex-shrink: 0; font-weight: 700; }
-  .vorschau .z .u { color: #77726a; }
+  .vorschau .z .u { color: rgba(29, 27, 34, 0.6); }
   .vorschau .z.doppelt { opacity: 0.45; }
   .vorschau .z .warn { margin-left: auto; font-size: 15px; color: #a3322a; padding-left: 12px; }
   .ergebnis { font-size: 34px; font-weight: 600; margin: 60px 0 10px; }
 
   /* Listen in den Einstellungen */
-  .liste .eintrag { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; width: 100%; text-align: left; padding: 20px 0; border-bottom: 1px solid #e6e1d7; }
+  .liste .eintrag { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; width: 100%; text-align: left; padding: 20px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.6); }
   .liste .eintrag .punkt { width: 18px; height: 18px; border-radius: 9px; margin-right: 18px; -webkit-flex-shrink: 0; flex-shrink: 0; }
   .liste .eintrag .k { font-size: 24px; font-weight: 600; width: 190px; -webkit-flex-shrink: 0; flex-shrink: 0; }
-  .liste .eintrag .rest { font-size: 18px; color: #77726a; }
-  .liste .eintrag .pfeil { margin-left: auto; font-size: 24px; color: #b8b2a7; padding-left: 12px; }
+  .liste .eintrag .rest { font-size: 18px; color: rgba(29, 27, 34, 0.6); }
+  .liste .eintrag .pfeil { margin-left: auto; font-size: 24px; color: rgba(29, 27, 34, 0.35); padding-left: 12px; }
   .farbwahl { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
   .farbwahl button { width: 50px; height: 50px; border-radius: 25px; margin: 0 12px 12px 0; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08) inset; }
-  .farbwahl button.aktiv { box-shadow: 0 0 0 4px #f6f4ef inset, 0 0 0 3px #1d1d1b; }
-  .farbname { font-size: 17px; color: #77726a; }
-  .eigene { margin-top: 6px; padding: 18px; background: #fff; border-radius: 16px; box-shadow: 0 0 0 1px #e0dbd0 inset; }
+  .farbwahl button.aktiv { box-shadow: 0 0 0 4px #fff inset, 0 0 0 3px #1d1b22; }
+  .farbname { font-size: 17px; color: rgba(29, 27, 34, 0.6); }
+  .eigene { margin-top: 6px; padding: 18px; border-radius: 18px; }
   .eigene .reihe { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
   .eigene .zahl { width: 110px; margin-right: 12px; }
   .eigene .uhrzeit { width: 170px; margin-right: 12px; }
@@ -161,27 +261,81 @@
   .eigene .text { font-size: 20px; margin-right: 12px; }
   .knopfreihe { margin-top: 30px; }
   .knopfreihe .knopf { margin: 0 10px 10px 0; }
+  .abfahrten { border-radius: 18px; padding: 4px; max-height: 520px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .abfahrten .a { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; width: 100%; text-align: left; padding: 13px 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.6); font-size: 20px; }
+  .abfahrten .a.aktiv { background: #1d1b22; color: #fff; border-radius: 12px; }
+  .abfahrten .a .z { width: 80px; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .abfahrten .a .l { width: 70px; font-weight: 700; }
+  .abfahrten .a .r { color: rgba(29, 27, 34, 0.6); }
+  .abfahrten .a.aktiv .r { color: #d6d1c6; }
 
-  .schluessel { max-width: 560px; margin: 80px auto; }
-  .meldung { position: fixed; left: 50%; bottom: 120px; -webkit-transform: translateX(-50%); transform: translateX(-50%); background: #1d1d1b; color: #fff; padding: 16px 22px; border-radius: 16px; font-size: 19px; z-index: 30; max-width: 90%; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; white-space: nowrap; }
+  .schluessel { max-width: 560px; margin: 60px auto; padding: 10px 30px 30px; border-radius: 28px; }
+  .meldung { position: fixed; left: 50%; bottom: 120px; -webkit-transform: translateX(-50%); transform: translateX(-50%); background: #1d1b22; color: #fff; padding: 16px 22px; border-radius: 20px; font-size: 19px; z-index: 30; max-width: 90%;
+    display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; white-space: nowrap; }
   .meldung button { margin-left: 18px; color: #fff; font-weight: 600; text-decoration: underline; }
+
+  /* ---------- Nacht ---------- */
+  html.himmel-nacht body { color: #f2eff8; }
+  html.himmel-nacht .busse, html.himmel-nacht .karte, html.himmel-nacht .tk, html.himmel-nacht .stoerer .s, html.himmel-nacht .unten, html.himmel-nacht .fuss,
+  html.himmel-nacht .abfahrten, html.himmel-nacht .auswahl, html.himmel-nacht .vorlage, html.himmel-nacht .eigene, html.himmel-nacht .schluessel {
+    background: rgba(255, 255, 255, 0.09); border-color: rgba(255, 255, 255, 0.16);
+    box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.2), 0 10px 30px rgba(0, 0, 0, 0.35);
+  }
+  html.himmel-nacht .fuss { box-shadow: none; }
+  html.himmel-nacht .unten, html.himmel-nacht .fuss { background: rgba(28, 24, 40, 0.92); }
+  html.himmel-nacht .datum .rest, html.himmel-nacht .abschnitt, html.himmel-nacht .leer, html.himmel-nacht .laden, html.himmel-nacht .mehr, html.himmel-nacht .zeile .zeit .bis, html.himmel-nacht .zeile .zeit.ganz,
+  html.himmel-nacht .zeile .info, html.himmel-nacht .tagkopf .rest, html.himmel-nacht .tk .zeile .zeit, html.himmel-nacht .monat .wtk, html.himmel-nacht .auswahl .wtk, html.himmel-nacht .auswahl .tag .da,
+  html.himmel-nacht .hinweis, html.himmel-nacht .feld > .label, html.himmel-nacht .vorlage .n, html.himmel-nacht .vorschau .z .u, html.himmel-nacht .liste .eintrag .rest,
+  html.himmel-nacht .farbname, html.himmel-nacht .abfahrten .a .r, html.himmel-nacht .knopf.leise, html.himmel-nacht .busse .s.grau, html.himmel-nacht .busse .b.ausfall .z { color: rgba(242, 239, 248, 0.6); }
+  html.himmel-nacht .liste .eintrag .pfeil { color: rgba(242, 239, 248, 0.4); }
+  html.himmel-nacht .zeile, html.himmel-nacht .liste .eintrag, html.himmel-nacht .vorschau .z, html.himmel-nacht .abfahrten .a, html.himmel-nacht .monat .zelle, html.himmel-nacht .auswahl .tag, html.himmel-nacht .busse .b + .b { border-color: rgba(255, 255, 255, 0.1); }
+  html.himmel-nacht .zeile.naechster { background: rgba(255, 255, 255, 0.14); box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.25), 0 6px 18px rgba(0, 0, 0, 0.3); }
+  html.himmel-nacht .zeile .bald { color: #ffb38a; }
+  html.himmel-nacht .busse .l { background: #f2eff8; color: #0d0b16; }
+  html.himmel-nacht .busse .s.ok { color: #7fe09a; background: rgba(52, 199, 89, 0.2); }
+  html.himmel-nacht .busse .s.spaet { color: #ffc27a; background: rgba(255, 159, 10, 0.22); }
+  html.himmel-nacht .chip { color: #f2eff8; }
+  html.himmel-nacht .hinweis-tag { color: #f2eff8; }
+  html.himmel-nacht .tagkopf.heute .marke, html.himmel-nacht .monat .zelle.heute .nr, html.himmel-nacht .abfahrten .a.aktiv { background: #f2eff8; color: #0d0b16; }
+  html.himmel-nacht .abfahrten .a.aktiv .r { color: rgba(13, 11, 22, 0.6); }
+  html.himmel-nacht .segmente { background: rgba(255, 255, 255, 0.08); }
+  html.himmel-nacht .segmente button { color: rgba(242, 239, 248, 0.7); }
+  html.himmel-nacht .segmente button.aktiv { background: rgba(255, 255, 255, 0.22); color: #fff; box-shadow: none; }
+  html.himmel-nacht .knopf { background: rgba(255, 255, 255, 0.1); color: #f2eff8; box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.2), 0 0 0 1px rgba(255, 255, 255, 0.14); }
+  html.himmel-nacht .knopf.primaer { background: rgba(255, 255, 255, 0.92); color: #0d0b16; box-shadow: none; }
+  html.himmel-nacht .knopf.leise { background: none; box-shadow: none; }
+  html.himmel-nacht .knopf.gefahr, html.himmel-nacht .fehlertext, html.himmel-nacht .vorschau .z .warn { color: #ff9d93; }
+  html.himmel-nacht .eingabe { background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.2); color: #f2eff8; }
+  html.himmel-nacht .wahl button { background: rgba(255, 255, 255, 0.1); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16) inset; }
+  html.himmel-nacht .wahl button.aktiv { box-shadow: 0 0 0 3px #f2eff8 inset; }
+  html.himmel-nacht .wahl.ohne-punkt button.aktiv { background: #f2eff8; color: #0d0b16; box-shadow: none; }
+  html.himmel-nacht .vorlage.aktiv { box-shadow: 0 0 0 3px #f2eff8 inset; }
+  html.himmel-nacht .farbwahl button.aktiv { box-shadow: 0 0 0 4px #0d0b16 inset, 0 0 0 3px #f2eff8; }
+  html.himmel-nacht .meldung { background: #f2eff8; color: #0d0b16; }
+  html.himmel-nacht .meldung button { color: #0d0b16; }
 
   /* ---------- Kleinere Bildschirme (nur zum Testen am Handy) ---------- */
   @media (max-width: 700px) {
-    .kopf { padding: 20px 18px 4px; }
-    .uhr { font-size: 72px; }
-    .datum { font-size: 22px; }
-    main { padding: 0 18px 170px; }
-    .zeile .zeit { width: 92px; font-size: 18px; }
-    .zeile .was { font-size: 22px; }
-    .kompakt .zeile .zeit { width: 92px; font-size: 16px; }
-    .kompakt .zeile .was { font-size: 18px; }
-    .unten { -webkit-flex-wrap: wrap; flex-wrap: wrap; padding: 10px 12px 18px; }
+    .kopf { padding: 24px 16px 0; }
+    .uhr { font-size: 64px; }
+    .datum { font-size: 20px; }
+    .busse { margin: 10px 0 0; width: 100%; }
+    main { padding: 0 16px 170px; }
+    .karte { padding: 6px 14px 8px; }
+    .zeile .zeit { width: 118px; font-size: 16px; }
+    .zeile .was { font-size: 20px; }
+    .zeile.naechster { margin: 6px -6px; padding: 12px; }
+    .zeile.naechster .was { font-size: 24px; }
+    .kompakt .zeile .zeit { width: 110px; font-size: 15px; }
+    .kompakt .zeile .was { font-size: 17px; }
+    .raster3 { grid-template-columns: 1fr; grid-row-gap: 12px; }
+    .tk { min-height: 0; }
+    .unten { left: 8px; right: 8px; bottom: 8px; -webkit-flex-wrap: wrap; flex-wrap: wrap; padding: 8px; }
     .segmente button { padding: 10px 12px; font-size: 16px; }
     .knopf { padding: 11px 14px; font-size: 16px; margin-top: 6px; }
-    .monat .zelle { min-height: 76px; padding: 4px 2px; }
+    .monat .zelle { min-height: 70px; padding: 4px 2px; }
     .chip { font-size: 10.5px; padding: 1px 3px; }
-    .ebene-innen { padding: 20px 18px 160px; }
+    .ebene-innen { padding: 24px 16px 170px; }
     .auswahl .tag { min-height: 66px; padding: 5px; }
     .auswahl .tag .neu { font-size: 14px; }
     .vorschau .z { -webkit-flex-wrap: wrap; flex-wrap: wrap; font-size: 18px; }
@@ -193,8 +347,12 @@
 </style>
 </head>
 <body>
+<div id="himmel"></div>
 <header class="kopf">
-  <div class="uhr" id="uhr"></div>
+  <div class="kopf-zeile">
+    <div class="uhr" id="uhr"></div>
+    <div class="busse" id="busse"></div>
+  </div>
   <div class="datum"><span class="wt" id="wochentag"></span> <span class="rest" id="datumRest"></span></div>
   <div class="stoerer" id="stoerer"></div>
 </header>
@@ -247,6 +405,8 @@
   const AKTUALISIEREN_MS = 5 * 60 * 1000;
   const RUHE_ZURUECK_MS = 3 * 60 * 1000;    // ohne Berührung zurück zu "Heute"
   const RUHE_EBENE_MS = 10 * 60 * 1000;     // offene Eingaben schließen
+  const RUHE_LEISTE_MS = 20 * 1000;         // dann blendet sich die Leiste unten aus
+  const RUHE_NEUZEICHNEN_MS = 30 * 1000;    // ab dann wird die Tagesansicht minütlich nachgezogen (Countdown)
 
   const zustand = {
     key: null,
@@ -316,6 +476,11 @@
   function wochenBeginn(d) { const t = tagBeginn(d); return plusTage(t, -((t.getDay() + 6) % 7)); }
   function kurzDatum(d) { return WT_KURZ[d.getDay()] + ', ' + zw(d.getDate()) + '.' + zw(d.getMonth() + 1) + '.'; }
   function datumOhneTag(d) { return d.getDate() + '. ' + MONATE[d.getMonth()] + ' ' + d.getFullYear(); }
+  function datumKurz(d) { return d.getDate() + '. ' + MONATE[d.getMonth()]; }
+  function htmlKlasse(name, an) {
+    const el = document.documentElement;
+    if (an) { el.classList.add(name); } else { el.classList.remove(name); }
+  }
   function kw(d) {
     const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
     const nr = (t.getUTCDay() + 6) % 7;
@@ -330,6 +495,16 @@
     return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + alpha + ')';
   }
   function farbwert(id) { return (id && zustand.farben[id]) || zustand.kalenderFarbe; }
+  // Kategoriefarbe für schmale Balken: sehr helle Farben (z. B. Banane) etwas abdunkeln, damit sie auf Glas sichtbar bleiben
+  function balkenFarbe(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || zustand.kalenderFarbe || '');
+    if (!m) { return '#8a857c'; }
+    const n = parseInt(m[1], 16);
+    let r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    const hell = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    if (hell > 0.7) { r = Math.round(r * 0.78); g = Math.round(g * 0.78); b = Math.round(b * 0.78); }
+    return 'rgb(' + r + ',' + g + ',' + b + ')';
+  }
 
   function meldung(text, aktion, dauer) {
     const m = $('meldung');
@@ -451,23 +626,28 @@
       const n = abfallName(t.titel);
       if (raus.indexOf(n) < 0) { raus.push(n); rausFarbe.push(t.farbe); }
     });
-    const geb = termineAmTag(liste, tag).filter(istGeburtstag).map((t) => ({
-      label: /geburtstag/i.test(t.titel) ? 'Geburtstag' : 'Heute',
-      text: /geburtstag/i.test(t.titel) ? geburtstagName(t.titel) : t.titel,
-      farbe: t.farbe
-    }));
+    const geb = [];
+    termineAmTag(liste, tag).filter(istGeburtstag).forEach((t) => {
+      const g = {
+        label: /geburtstag/i.test(t.titel) ? 'Geburtstag' : 'Heute',
+        text: /geburtstag/i.test(t.titel) ? geburtstagName(t.titel) : t.titel,
+        farbe: t.farbe
+      };
+      if (!geb.some((x) => x.text === g.text)) { geb.push(g); }   // doppelte Einträge nur einmal zeigen
+    });
     return { raus: raus, rausFarbe: rausFarbe[0], geb: geb };
   }
   function stoererBauen(hw, istHeute, klein) {
     const teile = [];
     if (hw.raus.length) {
-      teile.push(h('div', { class: 's', style: 'background:' + toenung(hw.rausFarbe || zustand.kalenderFarbe, 0.34) },
-        h('span', { class: 'l', text: istHeute ? 'Heute rausstellen' : 'Rausstellen' }),
+      teile.push(h('div', { class: 's' },
+        h('span', { class: 'l', style: 'color:' + balkenFarbe(hw.rausFarbe) }, h('i', { style: 'background:' + balkenFarbe(hw.rausFarbe) }), istHeute ? 'Heute rausstellen' : 'Rausstellen'),
         h('span', { class: 't', text: hw.raus.join(' + ') })));
     }
     hw.geb.forEach((g) => {
-      teile.push(h('div', { class: 's', style: 'background:' + toenung(g.farbe || zustand.kalenderFarbe, 0.28) },
-        h('span', { class: 'l', text: g.label }), h('span', { class: 't', text: g.text })));
+      teile.push(h('div', { class: 's' },
+        h('span', { class: 'l', style: 'color:' + balkenFarbe(g.farbe) }, h('i', { style: 'background:' + balkenFarbe(g.farbe) }), g.label),
+        h('span', { class: 't', text: g.text })));
     });
     return teile.length ? h('div', { class: 'stoerer' + (klein ? ' klein' : '') }, teile) : null;
   }
@@ -505,11 +685,37 @@
   // Kopf, Navigation, Ruhezustand
   // ---------------------------------------------------------------------------
 
+  // Der Hintergrund folgt der Tageszeit: Morgen, Tag, Abend, Nacht (dunkel)
+  function himmelSetzen(jetzt) {
+    const st = jetzt.getHours();
+    const phase = (st >= 5 && st < 10) ? 'morgen' : (st >= 10 && st < 17) ? 'tag' : (st >= 17 && st < 20) ? 'abend' : 'nacht';
+    if (phase === zustand.phase) { return; }
+    ['morgen', 'tag', 'abend', 'nacht'].forEach((p) => htmlKlasse('himmel-' + p, p === phase));
+    zustand.phase = phase;
+  }
+
   function uhrStellen() {
     const jetzt = new Date();
     $('uhr').textContent = zeit(jetzt);
     $('wochentag').textContent = WT_LANG[jetzt.getDay()] + ',';
-    $('datumRest').textContent = datumOhneTag(jetzt);
+    $('datumRest').textContent = datumKurz(jetzt);
+    himmelSetzen(jetzt);
+    const minute = Math.floor(jetzt.getTime() / 60000);
+    if (zustand.bereit && zustand.letzterTag && !gleicherTag(zustand.letzterTag, jetzt)) {
+      // Neuer Tag (auch nach dem Aufwachen aus dem Ruhezustand): sofort auf heute umschalten
+      zustand.cache = {};
+      if ($('ebene').hidden) { zuHeute(); } else { kopfStoerer(); }
+    } else if (zustand.bereit && zustand.letzteMinute !== undefined && minute !== zustand.letzteMinute &&
+        zustand.ansicht === 'tag' && $('ebene').hidden && Date.now() - zustand.letzteBeruehrung > RUHE_NEUZEICHNEN_MS) {
+      zeichnen();   // Countdown und "vorbei" aus dem Zwischenspeicher nachziehen, ohne Google zu fragen
+    }
+    zustand.letzterTag = jetzt;
+    zustand.letzteMinute = minute;
+  }
+
+  // Leiste unten ausblenden, wenn eine Weile niemand das iPad berührt hat
+  function leistePruefen() {
+    htmlKlasse('ruhe', zustand.bereit && $('ebene').hidden && Date.now() - zustand.letzteBeruehrung > RUHE_LEISTE_MS);
   }
 
   function istAktuell() {
@@ -560,11 +766,196 @@
   }
 
   // ---------------------------------------------------------------------------
+  // Schulbusse oben im Kopf (Montag bis Freitag morgens, nicht in den Ferien)
+  // ---------------------------------------------------------------------------
+
+  const BUS_AB = '06:00';
+  const BUS_ABFRAGE_VON = '05:55';
+  const BUS_ABFRAGE_BIS = '09:00';
+  const WT_REIHE = [1, 2, 3, 4, 5, 6, 0];
+
+  function busZeitfenster() {
+    const z = zeit(new Date());
+    return z >= BUS_ABFRAGE_VON && z <= BUS_ABFRAGE_BIS;
+  }
+
+  function busSichtbar(f, jetzt) {
+    const jetztMin = jetzt.getHours() * 60 + jetzt.getMinutes();
+    return !(f.weg || (f.status !== 'live' && jetztMin > minuten(f.plan) + 2));
+  }
+
+  function busseLaden() {
+    if (!zustand.bereit || !busZeitfenster()) { busseZeichnen(); return; }
+    // Sind heute schon alle Busse weg, muss der VBN nicht mehr gefragt werden
+    const jetzt = new Date();
+    if (zustand.busTag && gleicherTag(zustand.busTag, jetzt) && zustand.busFahrten && zeit(jetzt) >= BUS_AB &&
+        !zustand.busFahrten.some((f) => busSichtbar(f, jetzt))) { busseZeichnen(); return; }
+    api({ aktion: 'busse' }).then((d) => {
+      zustand.busse = d.busse || [];
+      zustand.busFahrten = d.fahrten || [];
+      zustand.busFrei = d.schulfrei || '';
+      zustand.busSchluessel = !!d.schluessel;
+      zustand.busTag = new Date();
+      busseZeichnen();
+    }).catch(() => { busseZeichnen(); });
+  }
+
+  function busStatus(f) {
+    if (f.status === 'ausfall') { return { text: 'fällt aus', klasse: 'aus' }; }
+    if (f.status === 'live') {
+      if (f.verspaetung > 0) { return { text: '+' + f.verspaetung + ' Min', klasse: 'spaet' }; }
+      if (f.verspaetung < 0) { return { text: (-f.verspaetung) + ' Min früher', klasse: 'spaet' }; }
+      return { text: 'pünktlich', klasse: 'ok' };
+    }
+    if (f.status === 'ohneLive') { return { text: 'ohne Live-Daten', klasse: 'grau' }; }
+    if (f.status === 'nichtImPlan') { return { text: 'heute nicht im Fahrplan', klasse: 'grau' }; }
+    if (f.status === 'mehrdeutig') { return { text: 'Richtung antippen und wählen', klasse: 'grau' }; }
+    return { text: 'keine Verbindung zum VBN', klasse: 'grau' };
+  }
+
+  function busseZeichnen() {
+    const ziel = $('busse');
+    leeren(ziel);
+    if (!busZeitfenster() || !zustand.busFahrten || zustand.busFrei) { return; }
+    const jetzt = new Date();
+    if (zeit(jetzt) < BUS_AB) { return; }
+    zustand.busFahrten.forEach((f) => {
+      // Nach der Abfahrt verschwindet die Zeile (bei Ausfall nach der geplanten Zeit)
+      if (!busSichtbar(f, jetzt)) { return; }
+      const st = busStatus(f);
+      ziel.appendChild(h('button', { type: 'button', class: 'b' + (f.status === 'ausfall' ? ' ausfall' : ''), onclick: () => busEinstellungen(f.id) },
+        h('span', { class: 'n', text: f.name }),
+        f.linie ? h('span', { class: 'l', text: f.linie }) : null,
+        h('span', { class: 'z', text: f.plan }),
+        h('span', { class: 's ' + st.klasse, text: st.text })));
+    });
+  }
+
+  function busEinstellungen(id) {
+    const liste = JSON.parse(JSON.stringify(zustand.busse || []));
+    let b = null;
+    liste.forEach((x) => { if (x.id === id) { b = x; } });
+    if (!b) {
+      const vorlage = liste[0];
+      b = { id: '', name: '', halt: vorlage ? JSON.parse(JSON.stringify(vorlage.halt)) : { name: '', lat: 0, lon: 0, ids: [] },
+        linie: '', zeit: '', richtung: '', tage: [1, 2, 3, 4, 5] };
+      liste.push(b);
+    }
+    let alleZeiten = false;
+    let sucheOffen = false;
+    let abfahrten = null;
+    let abfahrtenFehler = '';
+    let abfahrtenDatum = '';
+    let entfernenSicher = false;
+
+    const name = h('input', { type: 'text', class: 'eingabe', value: b.name, placeholder: 'Name' });
+    name.addEventListener('input', () => { b.name = name.value; });
+
+    function abfahrtenLaden() {
+      abfahrten = null;
+      abfahrtenFehler = '';
+      api({ aktion: 'busAbfahrten', halt: JSON.stringify(b.halt) }).then((d) => {
+        abfahrten = d.abfahrten || [];
+        abfahrtenDatum = d.datum;
+        if (d.halt && d.halt.ids && d.halt.ids.length) { b.halt.ids = d.halt.ids; }
+        zeichnenEbene();
+      }).catch((e) => { abfahrtenFehler = e.message; zeichnenEbene(); });
+    }
+
+    function abfahrtenBauen() {
+      if (abfahrtenFehler) { return h('p', { class: 'fehlertext', text: abfahrtenFehler }); }
+      if (!abfahrten) { return h('p', { class: 'laden', style: 'margin:10px 0', text: 'Lade Abfahrten …' }); }
+      const sichtbar = abfahrten.filter((a) => alleZeiten || (a.plan >= '05:00' && a.plan <= '10:00'));
+      const t = abfahrtenDatum.split('-');
+      return h('div', null,
+        h('p', { class: 'hinweis', style: 'margin:0 0 10px', text: 'Abfahrten am ' + WT_LANG[new Date(+t[0], +t[1] - 1, +t[2]).getDay()] + ', ' + t[2] + '.' + t[1] + '. Bus antippen.' }),
+        h('div', { class: 'abfahrten' }, sichtbar.length ? sichtbar.map((a) => h('button', {
+          type: 'button',
+          class: 'a' + (a.linie === b.linie && a.plan === b.zeit && (!b.richtung || a.richtung === b.richtung) ? ' aktiv' : ''),
+          onclick: () => { b.linie = a.linie; b.zeit = a.plan; b.richtung = a.richtung; zeichnenEbene(); }
+        }, h('span', { class: 'z', text: a.plan }), h('span', { class: 'l', text: a.linie }), h('span', { class: 'r', text: '→ ' + a.richtung })))
+          : h('p', { class: 'hinweis', style: 'padding:14px', text: 'Keine Abfahrten gefunden.' })),
+        h('button', { type: 'button', class: 'knopf leise', style: 'margin:6px 0 0 -8px', onclick: () => { alleZeiten = !alleZeiten; zeichnenEbene(); } },
+          alleZeiten ? 'Nur morgens zeigen' : 'Alle Zeiten des Tages zeigen'));
+    }
+
+    function sucheBauen() {
+      const eingabe = h('input', { type: 'text', class: 'eingabe', placeholder: 'Haltestelle suchen, z. B. Loger Straße' });
+      const ergebnis = h('div', { class: 'liste' });
+      function suchen() {
+        leeren(ergebnis);
+        ergebnis.appendChild(h('p', { class: 'laden', style: 'margin:10px 0', text: 'Suche …' }));
+        api({ aktion: 'busHaltestellen', suche: eingabe.value }).then((d) => {
+          leeren(ergebnis);
+          if (!d.haltestellen.length) { ergebnis.appendChild(h('p', { class: 'hinweis', text: 'Nichts gefunden.' })); }
+          d.haltestellen.forEach((x) => ergebnis.appendChild(h('button', { type: 'button', class: 'eintrag', onclick: () => {
+            b.halt = x; b.linie = ''; b.zeit = ''; b.richtung = ''; sucheOffen = false; abfahrtenLaden(); zeichnenEbene();
+          } }, h('span', { class: 'k', style: 'width:auto', text: x.name }))));
+        }).catch((e) => { leeren(ergebnis); ergebnis.appendChild(h('p', { class: 'fehlertext', text: e.message })); });
+      }
+      eingabe.addEventListener('keydown', (ev) => { if (ev.keyCode === 13) { suchen(); } });
+      return h('div', { class: 'eigene' }, eingabe, h('div', { class: 'knopfreihe', style: 'margin-top:10px' }, knopf('Suchen', suchen, 'primaer')), ergebnis);
+    }
+
+    function zeichnenEbene() {
+      const scroll = $('ebene').scrollTop;
+      ebeneZeigen([
+        ebeneKopf(b.id ? 'Bus von ' + b.name : 'Weiteres Kind', knopf('Abbrechen', ebeneSchliessen)),
+        feld('Name', name),
+        feld('Einstieg', h('div', null,
+          h('div', { style: 'font-size:22px', text: b.halt.name || '–' }),
+          h('button', { type: 'button', class: 'knopf leise', style: 'margin:4px 0 0 -8px', onclick: () => { sucheOffen = !sucheOffen; zeichnenEbene(); } },
+            sucheOffen ? 'Suche schließen' : 'Andere Haltestelle'),
+          sucheOffen ? sucheBauen() : null)),
+        feld('Bus', abfahrtenBauen()),
+        feld('Tage', h('div', { class: 'wahl ohne-punkt' }, WT_REIHE.map((tag) => wahlKnopf(WT_KURZ[tag], b.tage.indexOf(tag) >= 0, () => {
+          if (b.tage.indexOf(tag) >= 0) { b.tage = b.tage.filter((x) => x !== tag); } else { b.tage.push(tag); }
+          zeichnenEbene();
+        })))),
+        h('p', { class: 'hinweis', text: 'In den Ferien und an Feiertagen in Niedersachsen werden die Busse nicht angezeigt. Fahrplan- und Echtzeitdaten: VBN (CC BY-SA 4.0).' }),
+        h('div', { class: 'knopfreihe' },
+          knopf(zustand.busFrei === 'Heute ausgeblendet' ? 'Heute wieder anzeigen' : 'Heute keine Schule: ausblenden', (k) => {
+            k.disabled = true;
+            api({ aktion: 'busHeuteAus', an: zustand.busFrei === 'Heute ausgeblendet' ? '0' : '1' }).then((d) => {
+              zustand.busFrei = d.schulfrei || '';
+              zustand.busFahrten = d.fahrten || [];
+              ebeneSchliessen();
+              busseZeichnen();
+            }).catch((e) => { k.disabled = false; meldung('Fehler: ' + e.message, null, 8000); });
+          }),
+          b.id ? knopf('Weiteres Kind', () => busEinstellungen('')) : null,
+          b.id ? knopf(entfernenSicher ? 'Wirklich entfernen?' : 'Entfernen', () => {
+            if (!entfernenSicher) { entfernenSicher = true; zeichnenEbene(); return; }
+            speichern(liste.filter((x) => x !== b));
+          }, 'gefahr') : null)
+      ], h('div', { class: 'fuss' }, h('div', { class: 'text' }), knopf('Speichern', () => {
+        if (!String(b.name).trim()) { meldung('Bitte einen Namen eintragen.'); return; }
+        if (!b.zeit) { meldung('Bitte einen Bus antippen.'); return; }
+        speichern(liste);
+      }, 'primaer')));
+      $('ebene').scrollTop = scroll;
+    }
+
+    function speichern(neueListe) {
+      api({ aktion: 'busseSpeichern', daten: JSON.stringify(neueListe) }).then((d) => {
+        zustand.busse = d.busse;
+        meldung('Gespeichert.');
+        ebeneSchliessen();
+        busseLaden();
+      }).catch((e) => meldung('Fehler: ' + e.message, null, 8000));
+    }
+
+    zeichnenEbene();
+    abfahrtenLaden();
+  }
+
+  // ---------------------------------------------------------------------------
   // Ansichten
   // ---------------------------------------------------------------------------
 
   function zeichnen() {
     leisteAktualisieren();
+    ['tag', 'woche', 'monat'].forEach((a) => htmlKlasse('ansicht-' + a, a === zustand.ansicht));
     const nr = ++zustand.zeichenNr;
     const ziel = $('inhalt');
     let arbeit;
@@ -595,7 +986,7 @@
   function zeitZelle(t, tag, kompakt) {
     if (ueberTag(t, tag)) { return h('div', { class: 'zeit ganz', text: 'ganztags' }); }
     if (t.start < tagBeginn(tag)) { return h('div', { class: 'zeit' }, h('span', { class: 'bis', text: 'bis ' + zeit(t.ende) })); }
-    return h('div', { class: 'zeit' }, zeit(t.start), h('span', { class: 'bis', text: (kompakt ? '–' : '') + zeit(t.ende) }));
+    return h('div', { class: 'zeit' }, zeit(t.start), h('span', { class: 'bis', text: '–' + zeit(t.ende) }));
   }
 
   function zeileBauen(t, tag, kompakt) {
@@ -604,11 +995,21 @@
     const ganz = ueberTag(t, tag);
     const vorbei = heute && !ganz && t.ende <= jetzt;
     const laeuft = heute && !ganz && t.start <= jetzt && t.ende > jetzt;
+    // Der nächste Termin des Tages wird groß gezeigt, mit Countdown
+    const naechster = !kompakt && heute && !ganz && t === zustand.naechster;
+    let bald = '';
+    if (naechster) {
+      const min = Math.round((t.start - jetzt) / 60000);
+      if (laeuft) { bald = 'Läuft gerade · bis ' + zeit(t.ende); }
+      else if (min < 60) { bald = 'In ' + Math.max(min, 1) + ' Min'; }
+      else if (min < 180) { bald = ('In ' + Math.floor(min / 60) + ' Std ' + (min % 60 ? (min % 60) + ' Min' : '')).trim(); }
+      else { bald = 'Als Nächstes'; }
+    }
     const info = infoText(t);
-    return h('div', { class: 'zeile' + (vorbei ? ' vorbei' : '') + (laeuft ? ' jetzt' : '') },
-      h('span', { class: 'punkt', style: 'background:' + (t.farbe || zustand.kalenderFarbe) }),
+    return h('div', { class: 'zeile' + (vorbei ? ' vorbei' : '') + (laeuft ? ' jetzt' : '') + (naechster ? ' naechster' : '') },
+      h('span', { class: 'punkt', style: 'background:' + balkenFarbe(t.farbe) }),
       zeitZelle(t, tag, kompakt),
-      h('div', { class: 'was' }, t.titel || '(ohne Titel)', info ? h('span', { class: 'info', text: info }) : null)
+      h('div', { class: 'was' }, bald ? h('span', { class: 'bald', text: bald }) : null, t.titel || '(ohne Titel)', info ? h('span', { class: 'info', text: info }) : null)
     );
   }
 
@@ -616,34 +1017,47 @@
     const tag = zustand.datum;
     const tageVoraus = 3;
     return termineLaden(tag, plusTage(tag, 2 + tageVoraus)).then((liste) => {
-      const heute = tagBeginn(new Date());
+      const jetzt = new Date();
+      const heute = tagBeginn(jetzt);
       const istHeute = gleicherTag(tag, heute);
       zustand.heuteGezeigt = istHeute ? heute : null;
       const termine = termineAmTag(liste, tag).filter(inListe);
+      zustand.naechster = istHeute ? termine.filter((t) => !ueberTag(t, tag) && t.ende > jetzt)[0] : null;
       const teile = [];
       if (!istHeute) {
         teile.push(h('div', { class: 'titelzeile', text: WT_LANG[tag.getDay()] + ', ' + datumOhneTag(tag) }));
         teile.push(stoererBauen(hinweiseFuer(liste, tag), false, true));
       }
-      teile.push(h('div', { class: 'abschnitt', text: istHeute ? 'Heute' : 'An diesem Tag' }));
+      const karte = [h('div', { class: 'abschnitt', text: istHeute ? 'Heute' : 'An diesem Tag' })];
       if (!termine.length) {
-        teile.push(h('p', { class: 'leer', text: istHeute ? 'Heute steht nichts an.' : 'Keine Termine.' }));
+        karte.push(h('p', { class: 'leer', text: istHeute ? 'Heute steht nichts an.' : 'Keine Termine.' }));
       }
-      teile.push(termine.map((t) => zeileBauen(t, tag, false)));
+      karte.push(termine.map((t) => zeileBauen(t, tag, false)));
+      if (istHeute && !zustand.naechster && termine.some((t) => !ueberTag(t, tag))) {
+        karte.push(h('p', { class: 'leer', text: 'Nichts mehr für heute.' }));
+      }
+      teile.push(h('div', { class: 'karte' }, karte));
 
-      const vorschau = [];
+      // Die nächsten drei Tage als Karten nebeneinander
+      const MAX_JE_TAG = 5;
+      const karten = [];
       for (let i = 1; i <= tageVoraus; i++) {
         const d = plusTage(tag, i);
         const tt = termineAmTag(liste, d).filter(inListe);
         let name = WT_LANG[d.getDay()];
         if (gleicherTag(d, plusTage(heute, 1))) { name = 'Morgen'; }
         else if (gleicherTag(d, plusTage(heute, 2))) { name = 'Übermorgen'; }
-        vorschau.push(h('div', { class: 'tagkopf' }, name + ' ', h('span', { class: 'rest', text: kurzDatum(d).slice(4) }), hinweisTags(hinweiseFuer(liste, d))));
-        if (!tt.length) { vorschau.push(h('p', { class: 'leer', style: 'font-size:18px;margin:8px 0', text: 'Keine Termine' })); }
-        vorschau.push(tt.map((t) => zeileBauen(t, d, true)));
+        karten.push(h('div', { class: 'tk' },
+          h('div', { class: 'tagkopf' }, name + ' ', h('span', { class: 'rest', text: kurzDatum(d).slice(4) })),
+          hinweisTags(hinweiseFuer(liste, d)),
+          tt.length ? tt.slice(0, MAX_JE_TAG).map((t) => {
+            const z = zeileBauen(t, d, true);
+            z.querySelector('.was').style.borderLeftColor = balkenFarbe(t.farbe);
+            return z;
+          }) : h('p', { class: 'leer', text: 'Keine Termine' }),
+          tt.length > MAX_JE_TAG ? h('p', { class: 'mehr', text: '+' + (tt.length - MAX_JE_TAG) + ' weitere' }) : null));
       }
-      teile.push(h('div', { class: 'abschnitt', text: 'Demnächst' }));
-      teile.push(h('div', { class: 'kompakt' }, vorschau));
+      teile.push(h('div', { class: 'raster3' }, karten));
       return h('div', null, teile);
     });
   }
@@ -666,7 +1080,7 @@
         if (!termine.length) { teile.push(h('p', { class: 'leer', style: 'font-size:18px;margin:8px 0', text: 'Keine Termine' })); }
         teile.push(termine.map((t) => zeileBauen(t, tag, true)));
       }
-      return h('div', { class: 'kompakt' }, teile);
+      return h('div', { class: 'karte kompakt' }, teile);
     });
   }
 
@@ -697,7 +1111,7 @@
       }
       return h('div', null,
         h('div', { class: 'titelzeile', text: MONATE[d.getMonth()] + ' ' + d.getFullYear() }),
-        h('div', { class: 'monat' }, zellen)
+        h('div', { class: 'karte' }, h('div', { class: 'monat' }, zellen))
       );
     });
   }
@@ -713,6 +1127,7 @@
     if (fuss) { e.appendChild(fuss); }
     e.hidden = false;
     e.scrollTop = 0;
+    htmlKlasse('ruhe', false);
   }
   function ebeneSchliessen() {
     const e = $('ebene');
@@ -1281,6 +1696,7 @@
       zustand.katNachFarbe = kategorieZuFarbe();
       zustand.bereit = true;
       zeichnen();
+      busseLaden();
     }).catch(fehlerZeigen);
   }
 
@@ -1299,14 +1715,25 @@
   $('terminKnopf').addEventListener('click', () => { if (zustand.bereit) { terminOeffnen(); } });
   $('diensteKnopf').addEventListener('click', () => { if (zustand.bereit) { diensteOeffnen(); } });
   ['touchstart', 'mousedown', 'keydown'].forEach((art) => {
-    document.addEventListener(art, () => { zustand.letzteBeruehrung = Date.now(); }, true);
+    document.addEventListener(art, () => { zustand.letzteBeruehrung = Date.now(); htmlKlasse('ruhe', false); }, true);
   });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { aktualisieren(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { return; }
+    const tagWechsel = zustand.letzterTag && !gleicherTag(zustand.letzterTag, new Date());
+    if (!tagWechsel) { ruhePruefen(); aktualisieren(); }
+    uhrStellen();
+    busseLaden();
+    // Nach dem Aufwachen ist die Leiste kurz zu sehen, dann blendet sie sich wieder aus
+    zustand.letzteBeruehrung = Date.now();
+    htmlKlasse('ruhe', false);
+  });
 
   zustand.key = schluesselHolen();
   uhrStellen();
   setInterval(uhrStellen, 15000);
+  setInterval(busseLaden, 60000);
   setInterval(ruhePruefen, 30000);
+  setInterval(leistePruefen, 5000);
   setInterval(aktualisieren, AKTUALISIEREN_MS);
   starten();
 })();
