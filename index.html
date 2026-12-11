@@ -403,6 +403,8 @@
   };
   const FARBREIHE = ['', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11'];
   const AKTUALISIEREN_MS = 5 * 60 * 1000;
+  // Bei jeder Änderung hochzählen und genauso in version.txt eintragen
+  const SEITEN_VERSION = '2026-12-11b';
   const RUHE_ZURUECK_MS = 3 * 60 * 1000;    // ohne Berührung zurück zu "Heute"
   const RUHE_EBENE_MS = 10 * 60 * 1000;     // offene Eingaben schließen
   const RUHE_LEISTE_MS = 20 * 1000;         // dann blendet sich die Leiste unten aus
@@ -1680,7 +1682,26 @@
   // Start
   // ---------------------------------------------------------------------------
 
+  // Holt sich die neue Seite selbst, sobald auf GitHub eine neue Version liegt.
+  // Die geänderte Adresse (?v=...) umgeht die gespeicherte alte Kopie im iPad.
+  function versionPruefen() {
+    const xhr = new XMLHttpRequest();
+    xhr.open('GET', 'version.txt?t=' + Date.now(), true);
+    xhr.onload = () => {
+      const neu = String(xhr.responseText || '').trim();
+      if (xhr.status !== 200 || !/^[0-9a-z-]{4,30}$/i.test(neu) || neu === SEITEN_VERSION) { return; }
+      let versucht = null;
+      try { versucht = JSON.parse(localStorage.getItem('fg_neuladen') || 'null'); } catch (e) { versucht = null; }
+      // Nicht im Kreis laden, falls GitHub die neue Seite noch nicht überall ausliefert
+      if (versucht && versucht.v === neu && Date.now() - versucht.zeit < 15 * 60 * 1000) { return; }
+      try { localStorage.setItem('fg_neuladen', JSON.stringify({ v: neu, zeit: Date.now() })); } catch (e) { /* egal */ }
+      location.replace(location.pathname + '?v=' + encodeURIComponent(neu) + location.hash);
+    };
+    xhr.send();
+  }
+
   function aktualisieren() {
+    versionPruefen();
     if (!zustand.bereit) { return; }
     zustand.cache = {};
     if ($('ebene').hidden) { zeichnen(); }
@@ -1735,6 +1756,7 @@
   setInterval(ruhePruefen, 30000);
   setInterval(leistePruefen, 5000);
   setInterval(aktualisieren, AKTUALISIEREN_MS);
+  versionPruefen();
   starten();
 })();
 </script>
