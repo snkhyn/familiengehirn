@@ -9,3 +9,6 @@ var ABFALL_ORT = 'Osterholz-Scharmbeck';
 var ABFALL_ORTSTEIL = 'Ortsteil';
 var ABFALL_STRASSE = 'Straße';
 var ABFALL_HAUSNUMMER = '1';
+
+// Schulbusse: Schlüssel vom VBN (kostenlos, Mail an api@vbn.de). Leer lassen = keine Busanzeige.
+var VBN_SCHLUESSEL = '';

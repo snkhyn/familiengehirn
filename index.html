@@ -30,6 +30,25 @@
   .datum .wt { font-weight: 600; }
   .datum .rest { font-weight: 300; color: #77726a; }
 
+  /* Schulbusse */
+  .busse { margin-top: 14px; }
+  .busse .b { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; font-size: 22px; padding: 5px 0; text-align: left; }
+  .busse .n { font-weight: 600; width: 92px; }
+  .busse .l { font-size: 16px; font-weight: 700; background: #e9e5dc; border-radius: 6px; padding: 2px 8px; margin-right: 12px; position: relative; top: -2px; }
+  .busse .z { font-variant-numeric: tabular-nums; margin-right: 14px; }
+  .busse .s { font-weight: 600; }
+  .busse .s.ok { color: #2f7d32; }
+  .busse .s.spaet { color: #b45309; }
+  .busse .s.aus { color: #fff; background: #c62828; border-radius: 6px; padding: 1px 8px; }
+  .busse .s.grau { color: #9a948a; font-weight: 400; font-size: 18px; }
+  .abfahrten .a { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; width: 100%; text-align: left; padding: 13px 14px; border-bottom: 1px solid #eee9df; font-size: 20px; }
+  .abfahrten .a.aktiv { background: #1d1d1b; color: #fff; border-radius: 10px; }
+  .abfahrten .a .z { width: 80px; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .abfahrten .a .l { width: 70px; font-weight: 700; }
+  .abfahrten .a .r { color: #77726a; }
+  .abfahrten .a.aktiv .r { color: #d6d1c6; }
+  .abfahrten { background: #fff; border-radius: 16px; box-shadow: 0 0 0 1px #e0dbd0 inset; padding: 4px; max-height: 520px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
   /* Störer: Müll rausstellen, Geburtstage */
   .stoerer { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; margin-top: 22px; }
   .stoerer .s { border-radius: 18px; padding: 13px 24px 15px; margin: 0 12px 12px 0; }
@@ -196,6 +215,7 @@
 <header class="kopf">
   <div class="uhr" id="uhr"></div>
   <div class="datum"><span class="wt" id="wochentag"></span> <span class="rest" id="datumRest"></span></div>
+  <div class="busse" id="busse"></div>
   <div class="stoerer" id="stoerer"></div>
 </header>
 <main id="inhalt"><p class="laden">Lade …</p></main>
@@ -567,6 +587,182 @@
     if (ruhe > RUHE_ZURUECK_MS && !(zustand.ansicht === 'tag' && istAktuell())) { zuHeute(); return; }
     // Nach Mitternacht auf den neuen Tag springen
     if (zustand.heuteGezeigt && !gleicherTag(zustand.heuteGezeigt, new Date())) { zuHeute(); }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Schulbusse oben im Kopf (Montag bis Freitag morgens, nicht in den Ferien)
+  // ---------------------------------------------------------------------------
+
+  const BUS_AB = '06:00';
+  const BUS_ABFRAGE_VON = '05:55';
+  const BUS_ABFRAGE_BIS = '10:00';
+  const WT_REIHE = [1, 2, 3, 4, 5, 6, 0];
+
+  function busZeitfenster() {
+    const z = zeit(new Date());
+    return z >= BUS_ABFRAGE_VON && z <= BUS_ABFRAGE_BIS;
+  }
+
+  function busseLaden() {
+    if (!zustand.bereit || !busZeitfenster()) { busseZeichnen(); return; }
+    api({ aktion: 'busse' }).then((d) => {
+      zustand.busse = d.busse || [];
+      zustand.busFahrten = d.fahrten || [];
+      zustand.busFrei = d.schulfrei || '';
+      zustand.busSchluessel = !!d.schluessel;
+      busseZeichnen();
+    }).catch(() => { busseZeichnen(); });
+  }
+
+  function busStatus(f) {
+    if (f.status === 'ausfall') { return { text: 'fällt aus', klasse: 'aus' }; }
+    if (f.status === 'live') {
+      if (f.verspaetung > 0) { return { text: '+' + f.verspaetung + ' Min', klasse: 'spaet' }; }
+      if (f.verspaetung < 0) { return { text: (-f.verspaetung) + ' Min früher', klasse: 'spaet' }; }
+      return { text: 'pünktlich', klasse: 'ok' };
+    }
+    if (f.status === 'ohneLive') { return { text: 'ohne Live-Daten', klasse: 'grau' }; }
+    if (f.status === 'nichtImPlan') { return { text: 'heute nicht im Fahrplan', klasse: 'grau' }; }
+    if (f.status === 'mehrdeutig') { return { text: 'Richtung antippen und wählen', klasse: 'grau' }; }
+    return { text: 'keine Verbindung zum VBN', klasse: 'grau' };
+  }
+
+  function busseZeichnen() {
+    const ziel = $('busse');
+    leeren(ziel);
+    if (!busZeitfenster() || !zustand.busFahrten || zustand.busFrei) { return; }
+    const jetzt = new Date();
+    if (zeit(jetzt) < BUS_AB) { return; }
+    zustand.busFahrten.forEach((f) => {
+      // Nach der Abfahrt verschwindet die Zeile (bei Ausfall erst nach der geplanten Zeit)
+      const planEnde = minuten(f.plan) + 2;
+      const jetztMin = jetzt.getHours() * 60 + jetzt.getMinutes();
+      if (f.weg || (f.status !== 'live' && jetztMin > planEnde)) { return; }
+      const st = busStatus(f);
+      ziel.appendChild(h('button', { type: 'button', class: 'b', onclick: () => busEinstellungen(f.id) },
+        h('span', { class: 'n', text: f.name }),
+        f.linie ? h('span', { class: 'l', text: f.linie }) : null,
+        h('span', { class: 'z', text: f.plan + ' Uhr' }),
+        h('span', { class: 's ' + st.klasse, text: st.text })));
+    });
+  }
+
+  function busEinstellungen(id) {
+    const liste = JSON.parse(JSON.stringify(zustand.busse || []));
+    let b = null;
+    liste.forEach((x) => { if (x.id === id) { b = x; } });
+    if (!b) {
+      const vorlage = liste[0];
+      b = { id: '', name: '', halt: vorlage ? JSON.parse(JSON.stringify(vorlage.halt)) : { name: '', lat: 0, lon: 0, ids: [] },
+        linie: '', zeit: '', richtung: '', tage: [1, 2, 3, 4, 5] };
+      liste.push(b);
+    }
+    let alleZeiten = false;
+    let sucheOffen = false;
+    let abfahrten = null;
+    let abfahrtenFehler = '';
+    let abfahrtenDatum = '';
+    let entfernenSicher = false;
+
+    const name = h('input', { type: 'text', class: 'eingabe', value: b.name, placeholder: 'Name' });
+    name.addEventListener('input', () => { b.name = name.value; });
+
+    function abfahrtenLaden() {
+      abfahrten = null;
+      abfahrtenFehler = '';
+      api({ aktion: 'busAbfahrten', halt: JSON.stringify(b.halt) }).then((d) => {
+        abfahrten = d.abfahrten || [];
+        abfahrtenDatum = d.datum;
+        if (d.halt && d.halt.ids && d.halt.ids.length) { b.halt.ids = d.halt.ids; }
+        zeichnenEbene();
+      }).catch((e) => { abfahrtenFehler = e.message; zeichnenEbene(); });
+    }
+
+    function abfahrtenBauen() {
+      if (abfahrtenFehler) { return h('p', { class: 'fehlertext', text: abfahrtenFehler }); }
+      if (!abfahrten) { return h('p', { class: 'laden', style: 'margin:10px 0', text: 'Lade Abfahrten …' }); }
+      const sichtbar = abfahrten.filter((a) => alleZeiten || (a.plan >= '05:00' && a.plan <= '10:00'));
+      const t = abfahrtenDatum.split('-');
+      return h('div', null,
+        h('p', { class: 'hinweis', style: 'margin:0 0 10px', text: 'Abfahrten am ' + WT_LANG[new Date(+t[0], +t[1] - 1, +t[2]).getDay()] + ', ' + t[2] + '.' + t[1] + '. Bus antippen.' }),
+        h('div', { class: 'abfahrten' }, sichtbar.length ? sichtbar.map((a) => h('button', {
+          type: 'button',
+          class: 'a' + (a.linie === b.linie && a.plan === b.zeit && (!b.richtung || a.richtung === b.richtung) ? ' aktiv' : ''),
+          onclick: () => { b.linie = a.linie; b.zeit = a.plan; b.richtung = a.richtung; zeichnenEbene(); }
+        }, h('span', { class: 'z', text: a.plan }), h('span', { class: 'l', text: a.linie }), h('span', { class: 'r', text: '→ ' + a.richtung })))
+          : h('p', { class: 'hinweis', style: 'padding:14px', text: 'Keine Abfahrten gefunden.' })),
+        h('button', { type: 'button', class: 'knopf leise', style: 'margin:6px 0 0 -8px', onclick: () => { alleZeiten = !alleZeiten; zeichnenEbene(); } },
+          alleZeiten ? 'Nur morgens zeigen' : 'Alle Zeiten des Tages zeigen'));
+    }
+
+    function sucheBauen() {
+      const eingabe = h('input', { type: 'text', class: 'eingabe', placeholder: 'Haltestelle suchen, z. B. Loger Straße' });
+      const ergebnis = h('div', { class: 'liste' });
+      function suchen() {
+        leeren(ergebnis);
+        ergebnis.appendChild(h('p', { class: 'laden', style: 'margin:10px 0', text: 'Suche …' }));
+        api({ aktion: 'busHaltestellen', suche: eingabe.value }).then((d) => {
+          leeren(ergebnis);
+          if (!d.haltestellen.length) { ergebnis.appendChild(h('p', { class: 'hinweis', text: 'Nichts gefunden.' })); }
+          d.haltestellen.forEach((x) => ergebnis.appendChild(h('button', { type: 'button', class: 'eintrag', onclick: () => {
+            b.halt = x; b.linie = ''; b.zeit = ''; b.richtung = ''; sucheOffen = false; abfahrtenLaden(); zeichnenEbene();
+          } }, h('span', { class: 'k', style: 'width:auto', text: x.name }))));
+        }).catch((e) => { leeren(ergebnis); ergebnis.appendChild(h('p', { class: 'fehlertext', text: e.message })); });
+      }
+      eingabe.addEventListener('keydown', (ev) => { if (ev.keyCode === 13) { suchen(); } });
+      return h('div', { class: 'eigene' }, eingabe, h('div', { class: 'knopfreihe', style: 'margin-top:10px' }, knopf('Suchen', suchen, 'primaer')), ergebnis);
+    }
+
+    function zeichnenEbene() {
+      const scroll = $('ebene').scrollTop;
+      ebeneZeigen([
+        ebeneKopf(b.id ? 'Bus von ' + b.name : 'Weiteres Kind', knopf('Abbrechen', ebeneSchliessen)),
+        feld('Name', name),
+        feld('Einstieg', h('div', null,
+          h('div', { style: 'font-size:22px', text: b.halt.name || '–' }),
+          h('button', { type: 'button', class: 'knopf leise', style: 'margin:4px 0 0 -8px', onclick: () => { sucheOffen = !sucheOffen; zeichnenEbene(); } },
+            sucheOffen ? 'Suche schließen' : 'Andere Haltestelle'),
+          sucheOffen ? sucheBauen() : null)),
+        feld('Bus', abfahrtenBauen()),
+        feld('Tage', h('div', { class: 'wahl ohne-punkt' }, WT_REIHE.map((tag) => wahlKnopf(WT_KURZ[tag], b.tage.indexOf(tag) >= 0, () => {
+          if (b.tage.indexOf(tag) >= 0) { b.tage = b.tage.filter((x) => x !== tag); } else { b.tage.push(tag); }
+          zeichnenEbene();
+        })))),
+        h('p', { class: 'hinweis', text: 'In den Ferien und an Feiertagen in Niedersachsen werden die Busse nicht angezeigt.' }),
+        h('div', { class: 'knopfreihe' },
+          knopf(zustand.busFrei === 'Heute ausgeblendet' ? 'Heute wieder anzeigen' : 'Heute keine Schule: ausblenden', (k) => {
+            k.disabled = true;
+            api({ aktion: 'busHeuteAus', an: zustand.busFrei === 'Heute ausgeblendet' ? '0' : '1' }).then((d) => {
+              zustand.busFrei = d.schulfrei || '';
+              zustand.busFahrten = d.fahrten || [];
+              ebeneSchliessen();
+              busseZeichnen();
+            }).catch((e) => { k.disabled = false; meldung('Fehler: ' + e.message, null, 8000); });
+          }),
+          b.id ? knopf('Weiteres Kind', () => busEinstellungen('')) : null,
+          b.id ? knopf(entfernenSicher ? 'Wirklich entfernen?' : 'Entfernen', () => {
+            if (!entfernenSicher) { entfernenSicher = true; zeichnenEbene(); return; }
+            speichern(liste.filter((x) => x !== b));
+          }, 'gefahr') : null)
+      ], h('div', { class: 'fuss' }, h('div', { class: 'text' }), knopf('Speichern', () => {
+        if (!String(b.name).trim()) { meldung('Bitte einen Namen eintragen.'); return; }
+        if (!b.zeit) { meldung('Bitte einen Bus antippen.'); return; }
+        speichern(liste);
+      }, 'primaer')));
+      $('ebene').scrollTop = scroll;
+    }
+
+    function speichern(neueListe) {
+      api({ aktion: 'busseSpeichern', daten: JSON.stringify(neueListe) }).then((d) => {
+        zustand.busse = d.busse;
+        meldung('Gespeichert.');
+        ebeneSchliessen();
+        busseLaden();
+      }).catch((e) => meldung('Fehler: ' + e.message, null, 8000));
+    }
+
+    zeichnenEbene();
+    abfahrtenLaden();
   }
 
   // ---------------------------------------------------------------------------
@@ -1291,6 +1487,7 @@
       zustand.katNachFarbe = kategorieZuFarbe();
       zustand.bereit = true;
       zeichnen();
+      busseLaden();
     }).catch(fehlerZeigen);
   }
 
@@ -1316,11 +1513,13 @@
     const tagWechsel = zustand.letzterTag && !gleicherTag(zustand.letzterTag, new Date());
     if (!tagWechsel) { aktualisieren(); }
     uhrStellen();
+    busseLaden();
   });
 
   zustand.key = schluesselHolen();
   uhrStellen();
   setInterval(uhrStellen, 15000);
+  setInterval(busseLaden, 60000);
   setInterval(ruhePruefen, 30000);
   setInterval(aktualisieren, AKTUALISIEREN_MS);
   starten();
