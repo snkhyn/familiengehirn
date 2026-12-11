@@ -3,8 +3,9 @@
 //
 // In "Einstellungen.gs" ganz unten ergänzen:
 //
-//   var UNTIS_SERVER = 'gymnasium-osterholz-scharmbeck.webuntis.com';
-//   var UNTIS_SCHULE = '';            // leer lassen, der Test sucht den Namen selbst
+//   var UNTIS_SERVER   = 'gymnasium-osterholz-scharmbeck.webuntis.com';
+//   var UNTIS_SCHULE   = '';          // leer lassen, der Test sucht den Namen selbst
+//   var UNTIS_NACHNAME = 'Hayen';     // Nachname der Kinder, so wie er in der Schule steht
 //   var UNTIS_KINDER = [
 //     { name: 'Tammo', benutzer: 'BENUTZERNAME', passwort: 'PASSWORT' },
 //     { name: 'Meta',  benutzer: 'BENUTZERNAME', passwort: 'PASSWORT' }
@@ -13,6 +14,7 @@
 // Dann oben die Funktion "untisTest" auswählen und auf "Ausführen" klicken.
 //
 // Dieser Test schreibt nur ins Protokoll. Er trägt nichts ein und ändert nichts.
+// Namen fremder Kinder landen nicht im Protokoll: gesucht wird nur nach UNTIS_NACHNAME.
 // ---------------------------------------------------------------------------
 
 var UNTIS_KUNDE = 'Familiengehirn';   // Name, mit dem wir uns bei WebUntis melden
@@ -28,6 +30,9 @@ function untisTest() {
   server = server.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
   var namen = untisSchulnamen_(server);
   Logger.log('Server: ' + server);
+  if (!untisNachname_()) {
+    Logger.log('Hinweis: UNTIS_NACHNAME fehlt in "Einstellungen.gs". Die Schülerliste wird dann nicht durchsucht.');
+  }
 
   kinder.forEach(function (kind) {
     Logger.log('');
@@ -50,8 +55,7 @@ function untisTest() {
     }
     if (!sitzung) { Logger.log('Keine Anmeldung möglich.'); return; }
 
-    Logger.log('Antwort der Anmeldung: ' + JSON.stringify(sitzung.anmeldung));
-    untisWegeSuchen_(sitzung);
+    untisWegeSuchen_(sitzung, kind);
     untisAbmelden_(sitzung);
   });
 }
@@ -66,45 +70,101 @@ function untisSchulnamen_(server) {
   return namen;
 }
 
-// Probiert der Reihe nach die Wege, über die WebUntis einen Stundenplan herausgibt,
-// und schreibt ins Protokoll, welcher antwortet.
-function untisWegeSuchen_(sitzung) {
+function untisNachname_() {
+  return typeof UNTIS_NACHNAME !== 'undefined' ? String(UNTIS_NACHNAME || '').trim() : '';
+}
+
+// ---------------------------------------------------------------------------
+// Teil 1: Welche Kennung gehört zu dem Kind?
+// Teil 2: Über welche Adresse kommt der Stundenplan zu dieser Kennung?
+// ---------------------------------------------------------------------------
+function untisWegeSuchen_(sitzung, kind) {
   var heute = new Date();
   var bis = new Date(heute.getTime() + UNTIS_TAGE * 24 * 3600 * 1000);
+  var gefunden = [];
 
-  // 1. Der klassische Weg mit der Kennung aus der Anmeldung
-  untisVersuch_('Stundenplan für die eigene Kennung (Typ ' + sitzung.personType + ')', function () {
-    return untisStundenplanZeigen_(untisStundenplan_(sitzung, sitzung.personId, sitzung.personType, heute, bis));
+  function merken(id, woher, name) {
+    if (!id) { return; }
+    for (var i = 0; i < gefunden.length; i++) {
+      if (String(gefunden[i].id) === String(id)) { return; }
+    }
+    gefunden.push({ id: id, woher: woher, name: name || '' });
+  }
+
+  Logger.log('Suche nach der Kennung des Kindes:');
+
+  // a) Die Auswahlliste, die die WebUntis-Seite selbst anzeigt.
+  //    Bei einem Elternzugang stehen dort genau die eigenen Kinder drin.
+  untisVersuch_('  Auswahlliste der Stundenplan-Seite', function () {
+    var a = untisHolen_(sitzung, '/WebUntis/api/public/timetable/weekly/pageconfig?type=5');
+    var liste = untisElemente_(a.daten);
+    liste.forEach(function (e) { merken(e.id, 'Auswahlliste', e.name); });
+    return liste.length + ' Einträge' + untisZeigen_(liste);
   });
 
-  // 2. Derselbe Weg, aber als Schüler (Typ 5)
-  untisVersuch_('Stundenplan als Schüler (Typ 5)', function () {
-    return untisStundenplanZeigen_(untisStundenplan_(sitzung, sitzung.personId, 5, heute, bis));
-  });
-
-  // 3. Die neueren Adressen, die auch die Webseite selbst benutzt
-  var kinder = [];
-  untisVersuch_('Angaben zum Konto', function () {
-    var a = untisHolen_(sitzung, '/WebUntis/api/rest/view/v1/app/data');
-    kinder = untisKinderSuchen_(a.daten);
-    return a.kurz + (kinder.length ? '\n    Gefundene Kinder: ' + JSON.stringify(kinder) : '');
-  });
-
-  var ziele = [{ id: sitzung.personId, name: 'eigene Kennung' }];
-  kinder.forEach(function (k) { ziele.push({ id: k.id, name: k.name || ('Kind ' + k.id) }); });
-  ziele.forEach(function (ziel) {
-    untisVersuch_('Stundenplan über die neue Adresse, ' + ziel.name + ' (' + ziel.id + ')', function () {
-      return untisHolen_(sitzung, '/WebUntis/api/rest/view/v1/timetable/entries' +
-        '?start=' + untisIso_(heute) + '&end=' + untisIso_(bis) +
-        '&format=2&resourceType=STUDENT&resources=' + encodeURIComponent(ziel.id) +
-        '&timetableType=MY&layout=START_TIME').kurz;
+  // b) Die Kontoangaben, zwei Adressen (je nach WebUntis-Version)
+  ['/WebUntis/api/rest/view/v1/app/data', '/WebUntis/api/app/data'].forEach(function (pfad) {
+    untisVersuch_('  Kontoangaben ' + pfad, function () {
+      var a = untisHolen_(sitzung, pfad);
+      var liste = untisKinderSuchen_(a.daten);
+      liste.forEach(function (e) { merken(e.id, 'Kontoangaben', e.name); });
+      return liste.length ? liste.length + ' Kinder' + untisZeigen_(liste) : 'antwortet, nennt aber keine Kinder';
     });
   });
 
-  // 4. Die Liste der Schüler, falls das Konto sie sehen darf
-  untisVersuch_('Liste der Schüler', function () {
-    var a = untisRufen_(sitzung, 'getStudents', {});
-    return (a.ergebnis || []).length + ' Einträge: ' + JSON.stringify((a.ergebnis || []).slice(0, 3));
+  // c) Gezielte Suche nach Vor- und Nachname. Liefert nur eine Nummer zurück.
+  var nachname = untisNachname_();
+  if (nachname) {
+    untisVersuch_('  Suche nach "' + kind.name + ' ' + nachname + '"', function () {
+      var a = untisRufen_(sitzung, 'getPersonId', { type: 5, sn: nachname, fn: kind.name, dob: 0 });
+      if (!a.ergebnis) { throw new Error('nichts gefunden'); }
+      merken(a.ergebnis, 'Namenssuche', kind.name);
+      return 'Kennung ' + a.ergebnis;
+    });
+
+    // d) Notnagel: die Schülerliste durchsuchen. Nur Treffer kommen ins Protokoll,
+    //    fremde Namen nicht.
+    untisVersuch_('  Schülerliste nach "' + nachname + '" durchsuchen', function () {
+      var a = untisRufen_(sitzung, 'getStudents', {});
+      var alle = a.ergebnis || [];
+      var treffer = alle.filter(function (s) {
+        return String(s.longName || '').toLowerCase() === nachname.toLowerCase();
+      }).slice(0, 6);
+      treffer.forEach(function (s) { merken(s.id, 'Schülerliste', s.foreName + ' ' + s.longName); });
+      return alle.length + ' Einträge durchsucht, ' + treffer.length + ' davon mit diesem Nachnamen' +
+        untisZeigen_(treffer.map(function (s) { return { id: s.id, name: s.foreName }; }));
+    });
+  }
+
+  if (!gefunden.length) {
+    Logger.log('Keine Kennung gefunden. Ohne sie lässt sich kein Stundenplan abrufen.');
+    return;
+  }
+
+  // Teil 2: für jede gefundene Kennung die drei bekannten Wege probieren
+  gefunden.slice(0, 4).forEach(function (ziel) {
+    Logger.log('');
+    Logger.log('Stundenplan für Kennung ' + ziel.id +
+      (ziel.name ? ' (' + ziel.name + ')' : '') + ', gefunden über: ' + ziel.woher);
+
+    untisVersuch_('  klassischer Weg (getTimetable, Typ 5)', function () {
+      return untisStundenplanZeigen_(untisStundenplan_(sitzung, ziel.id, 5, heute, bis));
+    });
+
+    untisVersuch_('  Weg der Webseite (weekly/data)', function () {
+      var a = untisHolen_(sitzung, '/WebUntis/api/public/timetable/weekly/data' +
+        '?elementType=5&elementId=' + encodeURIComponent(ziel.id) +
+        '&date=' + untisIso_(heute) + '&formatId=1');
+      return untisWochenplanZaehlen_(a.daten);
+    });
+
+    untisVersuch_('  neue Adresse (timetable/entries)', function () {
+      var a = untisHolen_(sitzung, '/WebUntis/api/rest/view/v1/timetable/entries' +
+        '?start=' + untisIso_(heute) + '&end=' + untisIso_(bis) +
+        '&format=2&resourceType=STUDENT&resources=' + encodeURIComponent(ziel.id) +
+        '&timetableType=MY&layout=START_TIME');
+      return a.kurz;
+    });
   });
 }
 
@@ -114,6 +174,26 @@ function untisVersuch_(was, fn) {
   } catch (err) {
     Logger.log('[--] ' + was + ': ' + err.message);
   }
+}
+
+function untisZeigen_(liste) {
+  if (!liste || !liste.length) { return ''; }
+  return ': ' + liste.map(function (e) {
+    return (e.name ? e.name + ' ' : '') + '(' + e.id + ')';
+  }).join(', ');
+}
+
+// Zählt die Stunden in der Antwort der Wochenplan-Adresse
+function untisWochenplanZaehlen_(daten) {
+  var d = daten && daten.data && daten.data.result && daten.data.result.data;
+  if (!d) { throw new Error('unerwarteter Aufbau der Antwort'); }
+  var zahl = 0;
+  var topf = d.elementPeriods || {};
+  Object.keys(topf).forEach(function (schl) {
+    if (Array.isArray(topf[schl])) { zahl += topf[schl].length; }
+  });
+  if (!zahl) { throw new Error('antwortet, liefert aber keine Stunden'); }
+  return zahl + ' Stunden in dieser Woche';
 }
 
 function untisStundenplanZeigen_(stunden) {
@@ -126,6 +206,16 @@ function untisStundenplanZeigen_(stunden) {
   });
   return stunden.length + ' Stunden' + zeilen.join('') +
     (stunden.length > 10 ? '\n    … und ' + (stunden.length - 10) + ' weitere' : '');
+}
+
+// Liest die Auswahlliste der Stundenplan-Seite aus
+function untisElemente_(daten) {
+  var d = daten && daten.data || daten || {};
+  var roh = d.elements || (d.result && d.result.elements) || [];
+  if (!Array.isArray(roh)) { return []; }
+  return roh.filter(function (e) { return e && e.id; }).slice(0, 8).map(function (e) {
+    return { id: e.id, name: e.displayname || e.longName || e.name || '' };
+  });
 }
 
 // Sucht in der Antwort nach Kindern, egal wie tief sie stecken
@@ -158,13 +248,25 @@ function untisIso_(d) {
 function untisHolen_(sitzung, pfad) {
   var r = UrlFetchApp.fetch('https://' + sitzung.server + pfad, {
     method: 'get', muteHttpExceptions: true,
-    headers: { 'User-Agent': UNTIS_KUNDE, Accept: 'application/json', Cookie: sitzung.kekse }
+    headers: {
+      'User-Agent': UNTIS_KUNDE, Accept: 'application/json',
+      Cookie: untisKekseMitSchule_(sitzung)
+    }
   });
   var text = r.getContentText();
   if (r.getResponseCode() !== 200) { throw new Error('Fehler ' + r.getResponseCode() + ' – ' + text.slice(0, 160)); }
   var daten = null;
   try { daten = JSON.parse(text); } catch (err) { throw new Error('keine verwertbare Antwort: ' + text.slice(0, 160)); }
-  return { daten: daten, kurz: text.length + ' Zeichen: ' + text.slice(0, 500) };
+  return { daten: daten, kurz: text.length + ' Zeichen: ' + text.slice(0, 400) };
+}
+
+// Die Seite setzt neben der Sitzung noch einen Keks mit dem Schulnamen.
+function untisKekseMitSchule_(sitzung) {
+  var kekse = sitzung.kekse || '';
+  if (sitzung.schule && kekse.indexOf('schoolname=') < 0) {
+    kekse += (kekse ? '; ' : '') + 'schoolname="_' + Utilities.base64Encode(sitzung.schule) + '"';
+  }
+  return kekse;
 }
 
 function untisZugangFalsch_(meldung) {

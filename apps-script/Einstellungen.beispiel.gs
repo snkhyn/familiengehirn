@@ -17,6 +17,7 @@ var VBN_SCHLUESSEL = '';
 // Der Schulname bleibt leer, den sucht der Test selbst.
 var UNTIS_SERVER = 'gymnasium-osterholz-scharmbeck.webuntis.com';
 var UNTIS_SCHULE = '';
+var UNTIS_NACHNAME = 'Hayen';   // Nachname der Kinder, so wie er in der Schule steht
 var UNTIS_KINDER = [
   { name: 'Tammo', benutzer: 'BENUTZERNAME', passwort: 'PASSWORT' },
   { name: 'Meta',  benutzer: 'BENUTZERNAME', passwort: 'PASSWORT' }
