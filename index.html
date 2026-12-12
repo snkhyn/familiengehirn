@@ -201,6 +201,26 @@
   .abstand { -webkit-flex: 1; flex: 1; }
 
   /* ---------- Ebenen (Eintragen, Dienste, Einstellungen) ---------- */
+  /* ---------- Tagesansicht als Zeitachse ---------- */
+  .tagmodus { display: -webkit-flex; display: flex; -webkit-justify-content: flex-end; justify-content: flex-end; margin-bottom: 10px; }
+  .tagmodus div { display: -webkit-flex; display: flex; background: rgba(255, 255, 255, 0.4); border-radius: 22px; padding: 3px; }
+  .tagmodus button { padding: 8px 18px; border-radius: 20px; font-size: 17px; color: rgba(29, 27, 34, 0.62); }
+  .tagmodus button.aktiv { background: rgba(255, 255, 255, 0.95); color: #1d1b22; font-weight: 600; }
+  .za { position: relative; margin-top: 4px; }
+  .za .reihe { position: relative; height: 56px; border-top: 1px solid rgba(255, 255, 255, 0.7); }
+  .za .reihe:first-child { border-top: 0; }
+  .za .reihe span { position: absolute; left: 0; top: -10px; width: 50px; text-align: right; font-size: 14px; color: rgba(29, 27, 34, 0.45); }
+  .za .flaeche { position: absolute; left: 62px; right: 0; top: 0; bottom: 0; }
+  .za .blk { position: absolute; border-radius: 12px; padding: 6px 11px; overflow: hidden; text-align: left; display: block; }
+  .za .blk .t { display: block; font-size: 17px; font-weight: 600; line-height: 1.2; }
+  .za .blk .u { display: block; font-size: 14px; line-height: 1.2; opacity: 0.8; }
+  .za .blk.vorbei { opacity: 0.45; }
+  .za .jetzt { position: absolute; left: 50px; right: 0; height: 2px; background: #d50000; pointer-events: none; }
+  .za .jetzt i { position: absolute; left: -4px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: #d50000; }
+  .za-ganz { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; margin: 0 0 12px 62px; }
+  .za-ganz button { text-align: left; border-radius: 12px; padding: 7px 12px; font-size: 17px; font-weight: 600; margin: 0 8px 8px 0; }
+  .za-leer { margin-left: 62px; font-size: 19px; font-weight: 300; color: rgba(29, 27, 34, 0.5); }
+
   /* ---------- Schule: Stundenplan ---------- */
   .sp .tag { margin-top: 24px; }
   .sp .tag h2 { font-size: 15px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(29, 27, 34, 0.55); margin: 0 0 4px; }
@@ -315,6 +335,11 @@
   html.himmel-nacht .hinweis, html.himmel-nacht .feld > .label, html.himmel-nacht .vorlage .n, html.himmel-nacht .vorschau .z .u, html.himmel-nacht .liste .eintrag .rest,
   html.himmel-nacht .dl .d .b, html.himmel-nacht .farbname, html.himmel-nacht .abfahrten .a .r, html.himmel-nacht .knopf.leise, html.himmel-nacht .busse .s.grau, html.himmel-nacht .busse .b.ausfall .z { color: rgba(242, 239, 248, 0.6); }
   html.himmel-nacht .liste .eintrag .pfeil { color: rgba(242, 239, 248, 0.4); }
+  html.himmel-nacht .tagmodus div { background: rgba(255, 255, 255, 0.12); }
+  html.himmel-nacht .tagmodus button { color: rgba(242, 239, 248, 0.65); }
+  html.himmel-nacht .tagmodus button.aktiv { background: rgba(255, 255, 255, 0.22); color: #f2eff8; }
+  html.himmel-nacht .za .reihe { border-top-color: rgba(255, 255, 255, 0.14); }
+  html.himmel-nacht .za .reihe span, html.himmel-nacht .za-leer { color: rgba(242, 239, 248, 0.5); }
   html.himmel-nacht .sp .tag h2, html.himmel-nacht .sp .st .z, html.himmel-nacht .sp .st .r,
   html.himmel-nacht .sp .st .f .kl, html.himmel-nacht .sp .leer, html.himmel-nacht .sp .st.ausfall .f { color: rgba(242, 239, 248, 0.6); }
   html.himmel-nacht .sp-kinder button { background: rgba(255, 255, 255, 0.12); }
@@ -438,7 +463,7 @@
   const TAGE_FENSTER = 3;                   // so viele Tage stehen unter der Heute-Karte
   const WISCH_SCHWELLE = 45;                // ab so vielen Pixeln gilt es als Wischen
   // Bei jeder Änderung hochzählen und genauso in version.txt eintragen
-  const SEITEN_VERSION = '2026-12-11g';
+  const SEITEN_VERSION = '2026-12-12a';
   const RUHE_ZURUECK_MS = 3 * 60 * 1000;    // ohne Berührung zurück zu "Heute"
   const RUHE_EBENE_MS = 10 * 60 * 1000;     // offene Eingaben schließen
   const RUHE_LEISTE_MS = 20 * 1000;         // dann blendet sich die Leiste unten aus
@@ -461,6 +486,10 @@
     spKind: '',
     spWoche: null,
     spCache: {},
+    zaLetzterTag: '',
+    tagModus: (function () {
+      try { return localStorage.getItem('fg_tagmodus') === 'zeit' ? 'zeit' : 'liste'; } catch (e) { return 'liste'; }
+    })(),
     letzteBeruehrung: Date.now()
   };
 
@@ -612,7 +641,13 @@
   function termineAmTag(liste, tag) {
     const a = tagBeginn(tag);
     const b = plusTage(a, 1);
-    return liste.filter((t) => t.start < b && t.ende > a).sort((x, y) => sortierung(x, y, a));
+    return liste.filter((t) => {
+      if (t.start >= b || t.ende <= a) { return false; }
+      // Ein Termin mit Uhrzeit steht nur an dem Tag, an dem er anfängt.
+      // Der Nachtdienst von 20 bis 7 Uhr gehört zum Montag und nicht noch einmal zum Dienstag.
+      if (!t.ganztags && t.start < a) { return false; }
+      return true;
+    }).sort((x, y) => sortierung(x, y, a));
   }
   function sortierung(x, y, tag) {
     const xg = ueberTag(x, tag), yg = ueberTag(y, tag);
@@ -773,7 +808,7 @@
   function istAktuell() {
     const heute = tagBeginn(new Date());
     const d = zustand.datum;
-    if (zustand.ansicht === 'tag') { return gleicherTag(d, plusTage(heute, 1)); }
+    if (zustand.ansicht === 'tag') { return gleicherTag(d, plusTage(heute, zustand.tagModus === 'zeit' ? 0 : 1)); }
     if (zustand.ansicht === 'woche') { return gleicherTag(wochenBeginn(d), wochenBeginn(heute)); }
     return d.getFullYear() === heute.getFullYear() && d.getMonth() === heute.getMonth();
   }
@@ -788,15 +823,17 @@
 
   function blaettern(richtung) {
     const d = zustand.datum;
-    if (zustand.ansicht === 'tag') { zustand.datum = plusTage(d, TAGE_FENSTER * richtung); }
+    if (zustand.ansicht === 'tag') { zustand.datum = plusTage(d, tagSchritt() * richtung); }
     else if (zustand.ansicht === 'woche') { zustand.datum = plusTage(d, 7 * richtung); }
     else { zustand.datum = new Date(d.getFullYear(), d.getMonth() + richtung, 1); }
     zeichnen();
   }
 
+  function tagSchritt() { return zustand.tagModus === 'zeit' ? 1 : TAGE_FENSTER; }
+
   function zuHeute() {
     zustand.ansicht = 'tag';
-    zustand.datum = plusTage(tagBeginn(new Date()), 1);
+    zustand.datum = plusTage(tagBeginn(new Date()), zustand.tagModus === 'zeit' ? 0 : 1);
     zeichnen();
   }
 
@@ -845,8 +882,10 @@
     if (!zustand.bereit || !$('ebene').hidden || document.hidden) { return; }
     const d = zustand.datum;
     const bereiche = [];
-    if (zustand.ansicht === 'tag') {
-      [-TAGE_FENSTER, TAGE_FENSTER].forEach((v) => {
+    if (zustand.ansicht === 'tag' && zustand.tagModus === 'zeit') {
+      [-7, 0, 7].forEach((v) => bereiche.push(zeitBereich(plusTage(d, v))));
+    } else if (zustand.ansicht === 'tag') {
+      [-tagSchritt(), tagSchritt()].forEach((v) => {
         const b = tagBereich(plusTage(d, v));
         b.bereiche.forEach((x) => bereiche.push(x));
       });
@@ -1385,6 +1424,7 @@
   }
 
   function tagBauen() {
+    if (zustand.tagModus === 'zeit') { return tagZeitBauen(); }
     const jetzt = new Date();
     const heute = tagBeginn(jetzt);
     const fenster = zustand.datum;
@@ -1405,7 +1445,7 @@
       if (!zustand.naechster && termine.some((t) => !ueberTag(t, heute))) {
         karte.push(h('p', { class: 'leer', text: 'Nichts mehr für heute.' }));
       }
-      const teile = [h('div', { class: 'karte' }, karte)];
+      const teile = [tagModusLeiste(), h('div', { class: 'karte' }, karte)];
 
       // Darunter das Fenster, das sich wischen lässt
       const MAX_JE_TAG = 5;
@@ -1430,6 +1470,188 @@
       teile.push(h('div', { class: 'raster3' }, karten));
       return h('div', null, teile);
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tagesansicht als Zeitachse: farbige Blöcke, so lang wie der Termin dauert
+  // ---------------------------------------------------------------------------
+
+  const STD_HOEHE_MAX = 56;             // Höhe einer Stunde in Bildpunkten
+  const STD_HOEHE_MIN = 40;             // bei langen Tagen rücken die Stunden zusammen
+  const ZEIT_ZIEL = 600;                // so hoch soll die Achse ungefähr werden
+  const ZEIT_VON = 8, ZEIT_BIS = 17;    // dieser Bereich ist immer zu sehen, früher und später wächst er mit
+
+  function tagModusLeiste() {
+    const knopf = (modus, text) => h('button', { type: 'button',
+      class: zustand.tagModus === modus ? 'aktiv' : '', onclick: () => tagModusSetzen(modus) }, text);
+    return h('div', { class: 'tagmodus' }, h('div', null, knopf('liste', 'Liste'), knopf('zeit', 'Zeitachse')));
+  }
+
+  function tagModusSetzen(modus) {
+    if (zustand.tagModus === modus) { return; }
+    const warAktuell = istAktuell();
+    zustand.tagModus = modus;
+    try { localStorage.setItem('fg_tagmodus', modus); } catch (err) { /* geht auch ohne */ }
+    if (warAktuell) { zustand.datum = plusTage(tagBeginn(new Date()), modus === 'zeit' ? 0 : 1); }
+    zeichnen();
+  }
+
+  // Immer eine ganze Woche holen, dann ist das Wischen zum Nachbartag ohne Warten
+  function zeitBereich(tag) {
+    const a = wochenBeginn(tag);
+    return [a, plusTage(a, 8)];
+  }
+
+  function tagTitel(d) {
+    const heute = tagBeginn(new Date());
+    let name = WT_LANG[d.getDay()];
+    if (gleicherTag(d, heute)) { name = 'Heute'; }
+    else if (gleicherTag(d, plusTage(heute, 1))) { name = 'Morgen'; }
+    else if (gleicherTag(d, plusTage(heute, -1))) { name = 'Gestern'; }
+    return name + ', ' + d.getDate() + '. ' + MONATE[d.getMonth()];
+  }
+
+  function tagZeitBauen() {
+    const tag = tagBeginn(zustand.datum);
+    const b = zeitBereich(tag);
+    return termineLaden(b[0], b[1]).then((liste) => {
+      const jetzt = new Date();
+      zustand.heuteGezeigt = tagBeginn(jetzt);
+      const alle = termineAmTag(liste, tag).filter(inListe);
+      zustand.naechster = gleicherTag(tag, jetzt)
+        ? alle.filter((t) => !ueberTag(t, tag) && t.ende > jetzt)[0] : null;
+      zeitachseScrollen(tag);
+      return h('div', null,
+        tagModusLeiste(),
+        h('div', { class: 'titelzeile', text: tagTitel(tag) }),
+        hinweisTags(hinweiseFuer(liste, tag)),
+        h('div', { class: 'karte' }, zeitachseBauen(tag, alle)));
+    });
+  }
+
+  function zeitachseBauen(tag, alle) {
+    const jetzt = new Date();
+    const tagA = tagBeginn(tag).getTime();
+    const tagB = plusTage(tagBeginn(tag), 1).getTime();
+    const ganze = alle.filter((t) => ueberTag(t, tag));
+    const mitZeit = alle.filter((t) => !ueberTag(t, tag));
+
+    // Welche Stunden sind zu sehen? Der Normalbereich, erweitert um frühe und späte Termine
+    let vonStd = ZEIT_VON, bisStd = ZEIT_BIS;
+    mitZeit.forEach((t) => {
+      const a = Math.floor((Math.max(t.start.getTime(), tagA) - tagA) / 3600000);
+      const z = Math.ceil((Math.min(t.ende.getTime(), tagB) - tagA) / 3600000);
+      if (a < vonStd) { vonStd = a; }
+      if (z > bisStd) { bisStd = z; }
+    });
+    if (gleicherTag(tag, jetzt)) {
+      if (jetzt.getHours() < vonStd) { vonStd = jetzt.getHours(); }
+      if (jetzt.getHours() + 1 > bisStd) { bisStd = jetzt.getHours() + 1; }
+    }
+    vonStd = Math.max(0, vonStd);
+    bisStd = Math.min(24, Math.max(bisStd, vonStd + 4));
+
+    // Lange Tage bekommen flachere Stunden, damit möglichst alles auf den Schirm passt
+    const STD_HOEHE = Math.max(STD_HOEHE_MIN, Math.min(STD_HOEHE_MAX, Math.round(ZEIT_ZIEL / (bisStd - vonStd))));
+
+    const reihen = [];
+    for (let st = vonStd; st < bisStd; st++) {
+      reihen.push(h('div', { class: 'reihe', style: 'height:' + STD_HOEHE + 'px' },
+        h('span', { text: ('0' + st).slice(-2) + ':00' })));
+    }
+
+    // Termine, die sich überschneiden, teilen sich die Breite
+    const stuecke = mitZeit.map((t) => ({
+      t: t, a: Math.max(t.start.getTime(), tagA), z: Math.min(t.ende.getTime(), tagB), spalte: 0, spalten: 1
+    }));
+    stuecke.sort((x, y) => (x.a - y.a) || (y.z - x.z));
+    let gruppe = [], maxEnde = 0;
+    const gruppeSchliessen = () => {
+      if (!gruppe.length) { return; }
+      const enden = [];
+      gruppe.forEach((st) => {
+        let i = 0;
+        while (i < enden.length && enden[i] > st.a) { i++; }
+        enden[i] = st.z;
+        st.spalte = i;
+      });
+      gruppe.forEach((st) => { st.spalten = enden.length; });
+      gruppe = [];
+    };
+    stuecke.forEach((st) => {
+      if (gruppe.length && st.a >= maxEnde) { gruppeSchliessen(); maxEnde = 0; }
+      gruppe.push(st);
+      if (st.z > maxEnde) { maxEnde = st.z; }
+    });
+    gruppeSchliessen();
+
+    const flaeche = h('div', { class: 'flaeche' });
+    stuecke.forEach((st) => {
+      const t = st.t;
+      const farbe = blockFarbe(t);
+      const oben = (st.a - tagA) / 3600000 * STD_HOEHE - vonStd * STD_HOEHE;
+      const hoehe = Math.max(26, (st.z - st.a) / 3600000 * STD_HOEHE - 3);
+      const breite = 100 / st.spalten;
+      const laeuftUeber = t.ende.getTime() > tagB;
+      flaeche.appendChild(h('button', {
+        type: 'button',
+        class: 'blk' + (t.ende <= jetzt ? ' vorbei' : ''),
+        style: 'top:' + Math.round(oben) + 'px;height:' + Math.round(hoehe) + 'px;' +
+          'left:' + (st.spalte * breite) + '%;width:calc(' + breite + '% - 5px);' +
+          'background:' + farbe + ';color:' + schriftAuf(farbe),
+        onclick: t.id ? () => terminAnzeigen(t.id) : null
+      },
+        h('span', { class: 't', text: t.titel || '(ohne Titel)' }),
+        hoehe >= 40 ? h('span', { class: 'u',
+          text: zeit(t.start) + '–' + zeit(t.ende) + (laeuftUeber ? ' (bis morgen früh)' : '') +
+            (t.ort ? ' · ' + t.ort : '') }) : null));
+    });
+
+    let linie = null;
+    if (gleicherTag(tag, jetzt)) {
+      const pos = (jetzt.getTime() - tagA) / 3600000 * STD_HOEHE - vonStd * STD_HOEHE;
+      if (pos >= 0 && pos <= (bisStd - vonStd) * STD_HOEHE) {
+        linie = h('div', { class: 'jetzt', style: 'top:' + Math.round(pos) + 'px' }, h('i'));
+      }
+    }
+
+    return h('div', null,
+      ganze.length ? h('div', { class: 'za-ganz' }, ganze.map((t) => {
+        const farbe = blockFarbe(t);
+        return h('button', { type: 'button',
+          style: 'background:' + farbe + ';color:' + schriftAuf(farbe),
+          onclick: t.id ? () => terminAnzeigen(t.id) : null }, t.titel || '(ohne Titel)');
+      })) : null,
+      alle.length ? null : h('p', { class: 'za-leer', text: 'Keine Termine an diesem Tag.' }),
+      h('div', { class: 'za' }, reihen, flaeche, linie));
+  }
+
+  // Der volle Farbton des Termins, nicht der abgedunkelte Ton der kleinen Punkte
+  function blockFarbe(t) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(t.farbe || zustand.kalenderFarbe || '');
+    return m ? '#' + m[1] : '#8a857c';
+  }
+
+  // Helle Blöcke bekommen dunkle Schrift, dunkle Blöcke helle
+  function schriftAuf(farbe) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(farbe || '');
+    if (!m) { return '#231a08'; }
+    const zahl = parseInt(m[1], 16);
+    const r = (zahl >> 16) & 255, g = (zahl >> 8) & 255, b = zahl & 255;
+    return (0.299 * r + 0.587 * g + 0.114 * b) < 150 ? '#ffffff' : '#231a08';
+  }
+
+  // Beim Tageswechsel so scrollen, dass die aktuelle Stunde zu sehen ist
+  function zeitachseScrollen(tag) {
+    const schl = ymd(tag);
+    if (zustand.zaLetzterTag === schl) { return; }
+    zustand.zaLetzterTag = schl;
+    setTimeout(() => {
+      const linie = document.querySelector('.za .jetzt');
+      if (!linie) { window.scrollTo(0, 0); return; }
+      const ziel = linie.getBoundingClientRect().top + window.pageYOffset - window.innerHeight / 2;
+      if (document.body.scrollHeight > window.innerHeight + 40) { window.scrollTo(0, Math.max(0, ziel)); }
+    }, 60);
   }
 
   function wocheBauen() {
