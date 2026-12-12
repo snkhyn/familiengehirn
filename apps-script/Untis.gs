@@ -11,6 +11,12 @@
 //     { name: 'Meta',  benutzer: 'BENUTZERNAME', passwort: 'PASSWORT' }
 //   ];
 //
+// Geht ein Kind auf eine andere Schule, bekommt es seine eigene Adresse dazu.
+// UNTIS_SERVER und UNTIS_SCHULE gelten dann nur für die Kinder ohne eigene Angabe:
+//
+//   { name: 'Meta', benutzer: '...', passwort: '...',
+//     server: 'xyz.webuntis.com', schule: 'igs-osterholz-scharmbeck' }
+//
 // Abgerufen wird der Wochenplan, so wie ihn die WebUntis-Seite selbst anzeigt.
 // Namen von Fächern, Räumen und Lehrkräften kommen dabei mit, es müssen also
 // keine schulweiten Listen geholt werden.
@@ -194,7 +200,7 @@ function untisMitSitzung_(kind, fn) {
 function untisSitzung_(kind, frisch) {
   var cache = CacheService.getScriptCache();
   var kurz = untisSchluessel_(kind.benutzer);
-  var server = untisServerName_();
+  var server = untisServerFuer_(kind);
   if (!frisch) {
     var roh = cache.get('untis_a_' + kurz);
     if (roh) {
@@ -209,7 +215,7 @@ function untisSitzung_(kind, frisch) {
     throw new Error('bad credentials');
   }
 
-  var namen = untisSchulnamen_(server);
+  var namen = untisSchulnamen_(server, kind);
   var letzterFehler = 'WebUntis antwortet nicht.';
   for (var i = 0; i < namen.length; i++) {
     try {
@@ -267,25 +273,29 @@ function untisKennung_(sitzung, kind) {
 
 function untisKinderListe_() {
   if (typeof UNTIS_KINDER === 'undefined' || !UNTIS_KINDER || !UNTIS_KINDER.length) { return []; }
-  if (!untisServerName_()) { return []; }
   return UNTIS_KINDER.filter(function (k) {
-    return k && k.name && k.benutzer && k.passwort;
+    return k && k.name && k.benutzer && k.passwort && untisServerFuer_(k);
   }).slice(0, 4);
 }
 
-function untisServerName_() {
-  var server = typeof UNTIS_SERVER !== 'undefined' ? String(UNTIS_SERVER || '') : '';
-  return server.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+// Jedes Kind kann eine eigene Schuladresse haben. Ohne eigene gilt die allgemeine.
+function untisServerFuer_(kind) {
+  var server = (kind && kind.server) || (typeof UNTIS_SERVER !== 'undefined' ? UNTIS_SERVER : '');
+  return String(server || '').replace(/^https?:\/\//, '').replace(/\/.*$/, '');
 }
 
 function untisNachname_() {
   return typeof UNTIS_NACHNAME !== 'undefined' ? String(UNTIS_NACHNAME || '').trim() : '';
 }
 
-// Mögliche Schulnamen: erst der aus den Einstellungen, dann der aus der Adresse
-function untisSchulnamen_(server) {
+// Mögliche Schulnamen: erst der des Kindes, dann der allgemeine, dann der aus der Adresse
+function untisSchulnamen_(server, kind) {
   var namen = [];
-  if (typeof UNTIS_SCHULE !== 'undefined' && UNTIS_SCHULE) { namen.push(String(UNTIS_SCHULE)); }
+  if (kind && kind.schule) { namen.push(String(kind.schule)); }
+  // Der allgemeine Schulname passt nur zu Kindern ohne eigene Adresse
+  if (!kind || !kind.server) {
+    if (typeof UNTIS_SCHULE !== 'undefined' && UNTIS_SCHULE) { namen.push(String(UNTIS_SCHULE)); }
+  }
   var ausAdresse = server.split('.')[0];
   if (namen.indexOf(ausAdresse) < 0) { namen.push(ausAdresse); }
   if (namen.indexOf('') < 0) { namen.push(''); }
@@ -451,8 +461,24 @@ function untisTest() {
   });
 }
 
-// Löscht gemerkte Schülernummern und Zwischenspeicher, falls sich etwas ändert
+// Setzt alles zurück, was sich WebUntis gemerkt hat: Schülernummern, Anmeldungen
+// und vor allem die Sperre nach einem falschen Passwort. Nach dem Ändern von
+// Benutzername oder Passwort diese Funktion einmal ausführen, dann untisTest.
 function untisZuruecksetzen() {
   PropertiesService.getScriptProperties().deleteProperty(UNTIS_KENNUNGEN);
-  Logger.log('Gemerkte Schülernummern gelöscht. Beim nächsten Abruf werden sie neu gesucht.');
+  var cache = CacheService.getScriptCache();
+  var schluessel = [];
+  untisKinderListe_().forEach(function (kind) {
+    var kurz = untisSchluessel_(kind.benutzer);
+    schluessel.push('untis_a_' + kurz, 'untis_sperre_' + kurz);
+    // auch die gespeicherten Wochenpläne der nächsten und letzten Wochen
+    var montag = untisMontag_(untisHeute_());
+    for (var i = -2; i <= 4; i++) {
+      var w = new Date(montag.getFullYear(), montag.getMonth(), montag.getDate() + i * 7);
+      schluessel.push('untis_w_' + kurz + '_' + untisIso_(w));
+    }
+  });
+  if (schluessel.length) { cache.removeAll(schluessel); }
+  Logger.log('Zurückgesetzt: gemerkte Schülernummern, Anmeldungen, Sperren und Wochenpläne.');
+  Logger.log('Jetzt oben "untisTest" auswählen und ausführen.');
 }
