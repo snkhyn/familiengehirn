@@ -144,15 +144,24 @@ function untisStundenAus_(daten) {
   roh.forEach(function (p) {
     var zustand = untisZustand_(p.cellState);
     if (zustand === 'frei') { return; }
+    // Die drei Textfelder enthalten oft dasselbe, das soll nicht dreimal dastehen
+    var hinweise = [];
+    [p.substText, p.lessonText, p.periodText].forEach(function (x) {
+      var t = String(x || '').trim();
+      if (t && hinweise.indexOf(t) < 0) { hinweise.push(t); }
+    });
+    // Ausflüge und Projekttage haben kein Fach. Dann ist der Hinweis der Name.
+    var fach = teile(p, 3);
+    if (!fach && hinweise.length) { fach = hinweise.shift(); }
     liste.push({
       datum: untisIsoAusZahl_(p.date),
       von: untisUhrzeit_(p.startTime),
       bis: untisUhrzeit_(p.endTime),
-      fach: teile(p, 3),
+      fach: fach,
       raum: teile(p, 4),
       lehrer: teile(p, 2),
       zustand: zustand,
-      text: [p.substText, p.lessonText, p.periodText].filter(function (x) { return x; }).join(' · ')
+      text: hinweise.join(' · ')
     });
   });
   liste.sort(function (x, y) {
