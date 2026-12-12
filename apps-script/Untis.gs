@@ -451,8 +451,24 @@ function untisTest() {
   });
 }
 
-// Löscht gemerkte Schülernummern und Zwischenspeicher, falls sich etwas ändert
+// Setzt alles zurück, was sich WebUntis gemerkt hat: Schülernummern, Anmeldungen
+// und vor allem die Sperre nach einem falschen Passwort. Nach dem Ändern von
+// Benutzername oder Passwort diese Funktion einmal ausführen, dann untisTest.
 function untisZuruecksetzen() {
   PropertiesService.getScriptProperties().deleteProperty(UNTIS_KENNUNGEN);
-  Logger.log('Gemerkte Schülernummern gelöscht. Beim nächsten Abruf werden sie neu gesucht.');
+  var cache = CacheService.getScriptCache();
+  var schluessel = [];
+  untisKinderListe_().forEach(function (kind) {
+    var kurz = untisSchluessel_(kind.benutzer);
+    schluessel.push('untis_a_' + kurz, 'untis_sperre_' + kurz);
+    // auch die gespeicherten Wochenpläne der nächsten und letzten Wochen
+    var montag = untisMontag_(untisHeute_());
+    for (var i = -2; i <= 4; i++) {
+      var w = new Date(montag.getFullYear(), montag.getMonth(), montag.getDate() + i * 7);
+      schluessel.push('untis_w_' + kurz + '_' + untisIso_(w));
+    }
+  });
+  if (schluessel.length) { cache.removeAll(schluessel); }
+  Logger.log('Zurückgesetzt: gemerkte Schülernummern, Anmeldungen, Sperren und Wochenpläne.');
+  Logger.log('Jetzt oben "untisTest" auswählen und ausführen.');
 }
