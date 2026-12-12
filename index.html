@@ -222,25 +222,16 @@
   .za-ganz button { text-align: left; border-radius: 12px; padding: 7px 12px; font-size: 17px; font-weight: 600; margin: 0 8px 8px 0; }
   .za-leer { margin-left: 62px; font-size: 19px; font-weight: 300; color: rgba(29, 27, 34, 0.5); }
 
-  /* ---------- Schule heute, auf der Startseite ---------- */
-  .sblock .sb-kopf { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center;
+  /* ---------- Schule heute: eine Zeile im Kopf der Terminkarte ---------- */
+  .kkopf { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline;
     -webkit-flex-wrap: wrap; flex-wrap: wrap; }
-  .sblock .sb-kopf .abschnitt { -webkit-flex: 1; flex: 1; }
-  .sb-kinder { display: -webkit-flex; display: flex; }
-  .sb-kinder button { padding: 7px 15px; border-radius: 19px; font-size: 17px; background: rgba(255, 255, 255, 0.45); margin-left: 6px; }
-  .sb-kinder button.aktiv { background: rgba(255, 255, 255, 0.92); font-weight: 600; }
-  .sb-liste { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
-  .sb-liste { display: block; }
-  .sb-liste .sz { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline;
-    padding: 9px 0; min-width: 0; border-top: 1px solid rgba(255, 255, 255, 0.6); }
-  .sb-liste .sz:first-child { border-top: 0; }
-  .sb-liste .sz .z { -webkit-flex: 0 0 62px; flex: 0 0 62px; font-size: 16px; color: rgba(29, 27, 34, 0.55); }
-  .sb-liste .sz .f { -webkit-flex: 1; flex: 1; font-size: 19px; min-width: 0; word-wrap: break-word; }
-  .sb-liste .sz .r { font-size: 14px; color: rgba(29, 27, 34, 0.5); margin-left: 10px; white-space: nowrap; }
-  .sb-liste .sz.aus .f { text-decoration: line-through; color: rgba(29, 27, 34, 0.45); }
-  .sb-liste .sz .m { font-size: 13px; font-weight: 700; margin-left: 8px; white-space: nowrap; }
-  .sb-liste .sz .m.aus { color: #c62828; }
-  .sb-liste .sz .m.and { color: #8f3d00; }
+  .kkopf > .abschnitt { -webkit-flex: 0 0 auto; flex: 0 0 auto; margin-right: 22px; }
+  .sheute { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap;
+    -webkit-flex: 1; flex: 1; min-width: 0; padding-bottom: 4px; }
+  .sheute .k { font-size: 18px; margin-right: 20px; white-space: nowrap; }
+  .sheute .k b { font-weight: 600; }
+  .sheute .k span { color: rgba(29, 27, 34, 0.55); }
+  .sheute .k.frei span { color: rgba(29, 27, 34, 0.4); }
 
   /* ---------- Schule: Wochenraster ---------- */
   .rwrap { margin-top: 14px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -378,11 +369,8 @@
   html.himmel-nacht .hinweis, html.himmel-nacht .feld > .label, html.himmel-nacht .vorlage .n, html.himmel-nacht .vorschau .z .u, html.himmel-nacht .liste .eintrag .rest,
   html.himmel-nacht .dl .d .b, html.himmel-nacht .farbname, html.himmel-nacht .abfahrten .a .r, html.himmel-nacht .knopf.leise, html.himmel-nacht .busse .s.grau, html.himmel-nacht .busse .b.ausfall .z { color: rgba(242, 239, 248, 0.6); }
   html.himmel-nacht .liste .eintrag .pfeil { color: rgba(242, 239, 248, 0.4); }
-  html.himmel-nacht .sb-kinder button { background: rgba(255, 255, 255, 0.12); }
-  html.himmel-nacht .sb-kinder button.aktiv { background: rgba(255, 255, 255, 0.22); }
-  html.himmel-nacht .sb-liste .sz { border-top-color: rgba(255, 255, 255, 0.14); }
-  html.himmel-nacht .sb-liste .sz .z, html.himmel-nacht .sb-liste .sz .r,
-  html.himmel-nacht .sb-liste .sz.aus .f { color: rgba(242, 239, 248, 0.55); }
+  html.himmel-nacht .sheute .k span { color: rgba(242, 239, 248, 0.55); }
+  html.himmel-nacht .sheute .k.frei span { color: rgba(242, 239, 248, 0.42); }
   html.himmel-nacht .raster .kopf span { color: rgba(242, 239, 248, 0.55); }
   html.himmel-nacht .raster .kopf span.heute { color: #f2eff8; }
   html.himmel-nacht .raster .z b { color: rgba(242, 239, 248, 0.7); }
@@ -515,7 +503,7 @@
   const AKTUALISIEREN_MS = 5 * 60 * 1000;
   const WISCH_SCHWELLE = 45;                // ab so vielen Pixeln gilt es als Wischen
   // Bei jeder Änderung hochzählen und genauso in version.txt eintragen
-  const SEITEN_VERSION = '2026-12-12g';
+  const SEITEN_VERSION = '2026-12-12h';
   const RUHE_ZURUECK_MS = 3 * 60 * 1000;    // ohne Berührung zurück zu "Heute"
   const RUHE_EBENE_MS = 10 * 60 * 1000;     // offene Eingaben schließen
   const RUHE_LEISTE_MS = 20 * 1000;         // dann blendet sich die Leiste unten aus
@@ -915,8 +903,6 @@
     document.addEventListener('touchstart', (ev) => {
       laeuft = false;
       if (!$('ebene').hidden || !zustand.bereit || ev.touches.length !== 1) { return; }
-      // Im Schulblock wischt man zwischen den Kindern, nicht durch die Tage
-      if (ev.target && ev.target.closest && ev.target.closest('.sblock')) { laeuft = false; return; }
       x0 = ev.touches[0].clientX;
       y0 = ev.touches[0].clientY;
       dx = 0;
@@ -1579,13 +1565,18 @@
       const termine = termineAmTag(liste, tag).filter(inListe);
       zustand.naechster = istHeute ? termine.filter((t) => !ueberTag(t, tag) && t.ende > jetzt)[0] : null;
 
+      // Die Schulzeile steht im Kopf der Karte: sie gilt für heute und kostet keine eigene Zeile
+      const schule = istHeute ? schulBlockBauen() : null;
       let kopf = null, karte;
       if (zustand.tagModus === 'zeit') {
         kopf = h('div', { class: 'titelzeile', text: tagTitel(tag) });
-        karte = h('div', { class: 'karte' }, zeitachseBauen(tag, termine));
+        karte = h('div', { class: 'karte' },
+          schule ? h('div', { class: 'kkopf', style: 'padding-top:10px' }, schule) : null,
+          zeitachseBauen(tag, termine));
         zeitachseScrollen(tag);
       } else {
-        const inhalt = [h('div', { class: 'abschnitt', text: tagTitel(tag) })];
+        const inhalt = [h('div', { class: 'kkopf' },
+          h('div', { class: 'abschnitt', text: tagTitel(tag) }), schule)];
         if (!termine.length) {
           inhalt.push(h('p', { class: 'leer', text: istHeute ? 'Heute steht nichts an.' : 'Keine Termine.' }));
         }
@@ -1601,90 +1592,48 @@
         kopf,
         // Die Hinweise für heute stehen schon oben im Kopf
         istHeute ? null : hinweisTags(hinweiseFuer(liste, tag)),
-        karte,
-        schulBlockBauen());
+        karte);
     });
   }
 
   // ---------------------------------------------------------------------------
-  // Schule heute: unter der Terminkarte, zum Wischen zwischen den Kindern
+  // Schule heute: eine Zeile, wann wer fertig ist
   // ---------------------------------------------------------------------------
 
   function schulBlockBauen() {
     const d = zustand.schule;
     if (!d || !d.eingerichtet) { return null; }
-    const namen = (d.kinder || []).map((k) => k.name);
-    if (!namen.length) { return null; }
-    if (namen.indexOf(zustand.blockKind) < 0) { zustand.blockKind = namen[0]; }
-    const kind = d.kinder.filter((k) => k.name === zustand.blockKind)[0];
-    const stunden = (kind.stunden || []).filter((s) => s.datum === ymd(tagBeginn(new Date())));
-
-    const block = h('div', { class: 'karte sblock' },
-      h('div', { class: 'sb-kopf' },
-        h('div', { class: 'abschnitt', text: 'Schule heute' }),
-        namen.length > 1 ? h('div', { class: 'sb-kinder' }, namen.map((n) => h('button', {
-          type: 'button', class: n === zustand.blockKind ? 'aktiv' : '',
-          onclick: () => schulBlockWechseln(n)
-        }, n))) : null),
-      kind.fehler ? h('p', { class: 'fehlertext', text: kind.fehler })
-        : (stunden.length
-          ? h('div', { class: 'sb-liste' }, stunden.map(schulBlockZeile))
-          : h('p', { class: 'leer', text: 'Heute keine Schule.' })));
-    schulBlockWischen(block, namen);
-    return block;
+    const heute = ymd(tagBeginn(new Date()));
+    const teile = [];
+    let jemandSchule = false;
+    (d.kinder || []).forEach((kind) => {
+      if (kind.fehler) { return; }
+      const stunden = (kind.stunden || []).filter((s) => s.datum === heute && s.zustand !== 'aus');
+      if (!stunden.length) {
+        teile.push(h('span', { class: 'k frei' }, h('b', { text: kind.name }), h('span', { text: ' frei' })));
+        return;
+      }
+      jemandSchule = true;
+      let ende = '';
+      stunden.forEach((s) => { if (s.bis > ende) { ende = s.bis; } });
+      teile.push(h('span', { class: 'k' }, h('b', { text: kind.name }), h('span', { text: ' bis ' + ende })));
+    });
+    // In den Ferien hat die Zeile nichts zu sagen
+    if (!teile.length || !jemandSchule) { return null; }
+    return h('div', { class: 'sheute' }, teile);
   }
 
-  // Die Stunden kommen später als die Seite. Dann den Block nachträglich einhängen.
+  // Die Stunden kommen später als die Seite. Dann einfach neu zeichnen.
   function schulBlockEinsetzen() {
-    const alt = document.querySelector('.sblock');
-    const neu = zustand.ansicht === 'tag' ? schulBlockBauen() : null;
+    const alt = document.querySelector('.sheute');
+    const neu = (zustand.ansicht === 'tag' && gleicherTag(tagBeginn(zustand.datum), tagBeginn(new Date())))
+      ? schulBlockBauen() : null;
     if (alt && neu) { alt.parentNode.replaceChild(neu, alt); return; }
     if (alt && !neu) { alt.parentNode.removeChild(alt); return; }
     if (!alt && neu) {
-      const wurzel = $('inhalt').firstChild;
-      if (wurzel && wurzel.appendChild) { wurzel.appendChild(neu); }
+      const kopf = document.querySelector('#inhalt .kkopf');
+      if (kopf) { kopf.appendChild(neu); }
     }
-  }
-
-  function schulBlockZeile(s) {
-    const aus = s.zustand === 'aus';
-    const marke = aus ? 'fällt aus' : (s.zustand === 'normal' ? '' : (ZUSTAND_WORT[s.zustand] || s.zustand));
-    return h('div', { class: 'sz' + (aus ? ' aus' : '') },
-      h('span', { class: 'z', text: s.von }),
-      h('span', { class: 'f', text: fachKurz(s.fach) || 'Unterricht' }),
-      s.raum ? h('span', { class: 'r', text: s.raum }) : null,
-      marke ? h('span', { class: 'm ' + (aus ? 'aus' : 'and'), text: marke }) : null);
-  }
-
-  function schulBlockWechseln(name) {
-    zustand.blockKind = name;
-    const alt = document.querySelector('.sblock');
-    const neu = schulBlockBauen();
-    if (alt && neu && alt.parentNode) { alt.parentNode.replaceChild(neu, alt); }
-  }
-
-  // Wischen im Block wechselt das Kind. Die Seite darunter soll dabei stehen bleiben.
-  function schulBlockWischen(el, namen) {
-    if (namen.length < 2) { return; }
-    let x0 = 0, y0 = 0, dx = 0, laeuft = false;
-    el.addEventListener('touchstart', (ev) => {
-      if (ev.touches.length !== 1) { laeuft = false; return; }
-      x0 = ev.touches[0].clientX; y0 = ev.touches[0].clientY; dx = 0; laeuft = true;
-    }, { passive: true });
-    el.addEventListener('touchmove', (ev) => {
-      if (!laeuft) { return; }
-      const x = ev.touches[0].clientX, y = ev.touches[0].clientY;
-      if (Math.abs(y - y0) > Math.abs(x - x0) * 1.3) { laeuft = false; return; }
-      dx = x - x0;
-      if (Math.abs(dx) > 12) { ev.preventDefault(); }
-    }, { passive: false });
-    el.addEventListener('touchend', () => {
-      if (laeuft && Math.abs(dx) > WISCH_SCHWELLE) {
-        const i = namen.indexOf(zustand.blockKind);
-        schulBlockWechseln(namen[(i + (dx < 0 ? 1 : namen.length - 1)) % namen.length]);
-      }
-      laeuft = false;
-    }, { passive: true });
   }
 
   // ---------------------------------------------------------------------------
