@@ -29,6 +29,7 @@ var UNTIS_WOCHE_CACHE = 1500;           // Wochenplan 25 Minuten zwischenspeiche
 var UNTIS_SITZUNG_CACHE = 900;          // Anmeldung 15 Minuten weiterbenutzen
 var UNTIS_SPERRE_CACHE = 21600;         // nach falschem Passwort 6 Stunden Ruhe
 var UNTIS_MAX_WOCHEN = 8;
+var SCHULE_AB = '08:00';                // alles, was vorher zu Ende ist, zeigen wir nicht
 var UNTIS_MITBRINGEN = 'untisMitbringen';
 var UNTIS_KENNUNGEN = 'untisKennungen';
 
@@ -45,7 +46,8 @@ var UNTIS_MITBRINGEN_START = [
 function schule_(von, bis) {
   var mitbringen = mitbringenLesen_();
   var kinder = untisKinderListe_();
-  if (!kinder.length) {
+  var feste = planFesteListe_();
+  if (!kinder.length && !feste.length) {
     return { ok: true, eingerichtet: false, kinder: [], mitbringen: mitbringen };
   }
   var a = untisTagAus_(von) || untisHeute_();
@@ -54,12 +56,82 @@ function schule_(von, bis) {
 
   var ergebnis = kinder.map(function (kind) {
     try {
-      return { name: kind.name, stunden: untisStunden_(kind, a, b) };
+      return { name: kind.name, stunden: schulTagFiltern_(untisStunden_(kind, a, b)) };
     } catch (err) {
       return { name: kind.name, stunden: [], fehler: untisFehlerText_(err && err.message) };
     }
   });
+  feste.forEach(function (plan) {
+    ergebnis.push({ name: plan.name, stunden: schulTagFiltern_(planFesteStunden_(plan, a, b)), fest: true });
+  });
   return { ok: true, eingerichtet: true, kinder: ergebnis, mitbringen: mitbringen };
+}
+
+// ---------------------------------------------------------------------------
+// Feste Stundenpläne: für Schulen ohne WebUntis, von Hand in den Einstellungen
+// ---------------------------------------------------------------------------
+
+var PLAN_TAGE = ['', 'Mo', 'Di', 'Mi', 'Do', 'Fr'];
+
+function planFesteListe_() {
+  if (typeof PLAN_FEST === 'undefined' || !PLAN_FEST || !PLAN_FEST.length) { return []; }
+  return PLAN_FEST.filter(function (p) { return p && p.name; }).slice(0, 4);
+}
+
+function planFesteStunden_(plan, a, b) {
+  var liste = [];
+  var zeiten = (plan.zeiten || []).map(planZeit_);
+  var tag = new Date(a.getFullYear(), a.getMonth(), a.getDate());
+  var sicher = 0;
+  while (tag.getTime() <= b.getTime() && sicher < 70) {
+    sicher++;
+    var kuerzel = PLAN_TAGE[tag.getDay()];
+    // Wochenende, Ferien und Feiertage fallen weg
+    if (kuerzel && !planFrei_(tag)) {
+      var datum = untisIso_(tag);
+      (plan[kuerzel] || []).forEach(function (fach, i) {
+        var text = String(fach || '').trim();
+        if (!text || !zeiten[i]) { return; }
+        liste.push(planStunde_(datum, zeiten[i], text));
+      });
+      (plan.immer || []).forEach(function (e) {
+        if (!e || !e.fach) { return; }
+        liste.push(planStunde_(datum, { von: e.von, bis: e.bis }, e.fach));
+      });
+    }
+    tag = new Date(tag.getFullYear(), tag.getMonth(), tag.getDate() + 1);
+  }
+  liste.sort(function (x, y) { return (x.datum + x.von) < (y.datum + y.von) ? -1 : 1; });
+  return liste;
+}
+
+function planStunde_(datum, zeit, fach) {
+  return {
+    datum: datum, von: zeit.von, bis: zeit.bis,
+    fach: fach, raum: '', lehrer: '', zustand: 'normal', text: ''
+  };
+}
+
+// '8:00-8:45' wird zu { von: '08:00', bis: '08:45' }
+function planZeit_(roh) {
+  var teile = String(roh || '').split('-');
+  if (teile.length !== 2) { return null; }
+  function sauber(x) {
+    var m = /^\s*(\d{1,2})[:.](\d{2})\s*$/.exec(x);
+    return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : '';
+  }
+  var von = sauber(teile[0]), bis = sauber(teile[1]);
+  return von && bis ? { von: von, bis: bis } : null;
+}
+
+function planFrei_(tag) {
+  if (typeof schulfrei_ !== 'function') { return false; }
+  try { return !!schulfrei_(tag); } catch (err) { return false; }
+}
+
+// Betreuung und offener Anfang vor Schulbeginn interessieren an der Wand niemanden
+function schulTagFiltern_(liste) {
+  return (liste || []).filter(function (s) { return String(s.bis || '') > SCHULE_AB; });
 }
 
 function schuleMitbringenSpeichern_(liste) {
