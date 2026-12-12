@@ -221,6 +221,25 @@
   .za-ganz button { text-align: left; border-radius: 12px; padding: 7px 12px; font-size: 17px; font-weight: 600; margin: 0 8px 8px 0; }
   .za-leer { margin-left: 62px; font-size: 19px; font-weight: 300; color: rgba(29, 27, 34, 0.5); }
 
+  /* ---------- Schule: Wochenraster ---------- */
+  .rwrap { margin-top: 14px; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .raster { min-width: 440px; }
+  .raster .rz { display: -webkit-flex; display: flex; }
+  .raster .rz > span { -webkit-flex: 1; flex: 1; min-width: 0; padding: 0 3px 6px 0; }
+  .raster .rz > span.z { -webkit-flex: 0 0 54px; flex: 0 0 54px; padding-right: 8px; text-align: right; }
+  .raster .kopf span { font-size: 15px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(29, 27, 34, 0.55); padding-bottom: 8px; }
+  .raster .kopf span.heute { color: #1d1b22; }
+  .raster .z b { display: block; font-size: 15px; color: rgba(29, 27, 34, 0.7); line-height: 1.2; }
+  .raster .z i { display: block; font-size: 12px; font-style: normal; color: rgba(29, 27, 34, 0.4); }
+  .raster .f { display: block; border-radius: 10px; padding: 6px 8px; min-height: 52px; text-align: left; width: 100%; }
+  .raster .f + .f { margin-top: 3px; }
+  .raster .f .n { display: block; font-size: 14px; font-weight: 600; line-height: 1.2; }
+  .raster .f .r { display: block; font-size: 12px; color: rgba(29, 27, 34, 0.5); line-height: 1.3; }
+  .raster .f.aus { background: rgba(198, 40, 40, 0.14) !important; }
+  .raster .f.aus .n { text-decoration: line-through; color: rgba(29, 27, 34, 0.45); }
+  .raster .f.and { box-shadow: inset 0 0 0 2px #e8810c; }
+  .raster .leerfeld { min-height: 52px; }
+
   /* ---------- Schule: Stundenplan ---------- */
   .sp .tag { margin-top: 24px; }
   .sp .tag h2 { font-size: 15px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: rgba(29, 27, 34, 0.55); margin: 0 0 4px; }
@@ -335,6 +354,11 @@
   html.himmel-nacht .hinweis, html.himmel-nacht .feld > .label, html.himmel-nacht .vorlage .n, html.himmel-nacht .vorschau .z .u, html.himmel-nacht .liste .eintrag .rest,
   html.himmel-nacht .dl .d .b, html.himmel-nacht .farbname, html.himmel-nacht .abfahrten .a .r, html.himmel-nacht .knopf.leise, html.himmel-nacht .busse .s.grau, html.himmel-nacht .busse .b.ausfall .z { color: rgba(242, 239, 248, 0.6); }
   html.himmel-nacht .liste .eintrag .pfeil { color: rgba(242, 239, 248, 0.4); }
+  html.himmel-nacht .raster .kopf span { color: rgba(242, 239, 248, 0.55); }
+  html.himmel-nacht .raster .kopf span.heute { color: #f2eff8; }
+  html.himmel-nacht .raster .z b { color: rgba(242, 239, 248, 0.7); }
+  html.himmel-nacht .raster .z i, html.himmel-nacht .raster .f .r { color: rgba(242, 239, 248, 0.45); }
+  html.himmel-nacht .raster .f.aus .n { color: rgba(242, 239, 248, 0.45); }
   html.himmel-nacht .tagmodus div { background: rgba(255, 255, 255, 0.12); }
   html.himmel-nacht .tagmodus button { color: rgba(242, 239, 248, 0.65); }
   html.himmel-nacht .tagmodus button.aktiv { background: rgba(255, 255, 255, 0.22); color: #f2eff8; }
@@ -463,7 +487,7 @@
   const TAGE_FENSTER = 3;                   // so viele Tage stehen unter der Heute-Karte
   const WISCH_SCHWELLE = 45;                // ab so vielen Pixeln gilt es als Wischen
   // Bei jeder Änderung hochzählen und genauso in version.txt eintragen
-  const SEITEN_VERSION = '2026-12-12a';
+  const SEITEN_VERSION = '2026-12-12b';
   const RUHE_ZURUECK_MS = 3 * 60 * 1000;    // ohne Berührung zurück zu "Heute"
   const RUHE_EBENE_MS = 10 * 60 * 1000;     // offene Eingaben schließen
   const RUHE_LEISTE_MS = 20 * 1000;         // dann blendet sich die Leiste unten aus
@@ -486,6 +510,9 @@
     spKind: '',
     spWoche: null,
     spCache: {},
+    planModus: (function () {
+      try { return localStorage.getItem('fg_planmodus') === 'liste' ? 'liste' : 'raster'; } catch (e) { return 'raster'; }
+    })(),
     zaLetzterTag: '',
     tagModus: (function () {
       try { return localStorage.getItem('fg_tagmodus') === 'zeit' ? 'zeit' : 'liste'; } catch (e) { return 'liste'; }
@@ -1225,6 +1252,11 @@
       namen.length > 1 ? h('div', { class: 'sp-kinder' }, namen.map((n) =>
         h('button', { type: 'button', class: n === zustand.spKind ? 'aktiv' : '',
           onclick: () => { zustand.spKind = n; stundenplanZeichnen(); } }, n))) : null,
+      h('div', { class: 'tagmodus', style: 'margin-top:14px;margin-bottom:0' }, h('div', null,
+        h('button', { type: 'button', class: zustand.planModus === 'raster' ? 'aktiv' : '',
+          onclick: () => planModusSetzen('raster') }, 'Raster'),
+        h('button', { type: 'button', class: zustand.planModus === 'liste' ? 'aktiv' : '',
+          onclick: () => planModusSetzen('liste') }, 'Liste'))),
       h('div', { class: 'sp-woche' },
         h('button', { type: 'button', class: 'knopf pfeil', style: 'margin-left:0', onclick: () => spBlaettern(-1) }, '‹'),
         h('span', { class: 't', text: spWochenTitel(mo) }),
@@ -1244,7 +1276,8 @@
     spLaden(mo).then((d) => {
       if (!$('ebene').hidden && ymd(zustand.spWoche) === woche) {
         leeren(box);
-        box.appendChild(spListe(d, zustand.spKind, mo));
+        box.appendChild(zustand.planModus === 'raster'
+          ? spRaster(d, zustand.spKind, mo) : spListe(d, zustand.spKind, mo));
       }
     }).catch((e) => {
       if (!$('ebene').hidden && ymd(zustand.spWoche) === woche) {
@@ -1261,6 +1294,70 @@
       zustand.spCache[von] = d;
       return d;
     });
+  }
+
+  function planModusSetzen(modus) {
+    if (zustand.planModus === modus) { return; }
+    zustand.planModus = modus;
+    try { localStorage.setItem('fg_planmodus', modus); } catch (err) { /* geht auch ohne */ }
+    stundenplanZeichnen();
+  }
+
+  // Jedes Fach bekommt eine feste Farbe, damit man die Woche auf einen Blick liest
+  const FACH_FARBEN = ['#7986cb', '#33b679', '#f6bf26', '#039be5', '#8e24aa', '#0b8043', '#e67c73', '#f4511e'];
+  function fachFarbe(name) {
+    const t = String(name || '').toLowerCase();
+    let summe = 0;
+    for (let i = 0; i < t.length; i++) { summe += t.charCodeAt(i) * (i + 1); }
+    return FACH_FARBEN[summe % FACH_FARBEN.length];
+  }
+
+  function spRaster(d, kindName, mo) {
+    const kind = (d.kinder || []).filter((k) => k.name === kindName)[0];
+    if (!kind) { return h('p', { class: 'leer', text: 'Für ' + kindName + ' liegt kein Stundenplan vor.' }); }
+    if (kind.fehler) { return h('p', { class: 'fehlertext', text: kind.fehler }); }
+
+    const tage = [];
+    for (let i = 0; i < 5; i++) { tage.push(plusTage(mo, i)); }
+    const stunden = (kind.stunden || []).filter((s) => tage.some((t) => ymd(t) === s.datum));
+    if (!stunden.length) { return h('p', { class: 'leer', text: 'In dieser Woche ist kein Unterricht eingetragen.' }); }
+
+    // Die Zeilen sind die Anfangszeiten, die in dieser Woche vorkommen
+    const zeiten = [];
+    stunden.forEach((s) => { if (zeiten.indexOf(s.von) < 0) { zeiten.push(s.von); } });
+    zeiten.sort();
+
+    const heute = tagBeginn(new Date());
+    const raster = h('div', { class: 'raster' },
+      h('div', { class: 'rz kopf' }, h('span', { class: 'z' }), tage.map((t) => h('span', {
+        class: gleicherTag(t, heute) ? 'heute' : null,
+        text: WT_KURZ[t.getDay()] + ' ' + t.getDate() + '.'
+      }))));
+
+    zeiten.forEach((von) => {
+      const gleiche = stunden.filter((s) => s.von === von);
+      const bis = gleiche[0].bis;
+      raster.appendChild(h('div', { class: 'rz' },
+        h('span', { class: 'z' }, h('b', { text: von }), h('i', { text: bis })),
+        tage.map((t) => {
+          const hier = stunden.filter((s) => s.datum === ymd(t) && s.von === von);
+          if (!hier.length) { return h('span', null, h('span', { class: 'leerfeld' })); }
+          return h('span', null, hier.map(spFeld));
+        })));
+    });
+    return h('div', { class: 'rwrap' }, raster);
+  }
+
+  function spFeld(s) {
+    const aus = s.zustand === 'aus';
+    const unten = [s.raum, s.lehrer].filter((x) => x).join(' · ');
+    return h('div', {
+      class: 'f' + (aus ? ' aus' : '') + (s.zustand !== 'normal' && !aus ? ' and' : ''),
+      style: aus ? null : 'background:' + toenung(fachFarbe(s.fach), 0.3)
+    },
+      h('span', { class: 'n', text: s.fach || 'Unterricht' }),
+      unten ? h('span', { class: 'r', text: unten }) : null,
+      s.zustand !== 'normal' && !aus ? h('span', { class: 'r', text: ZUSTAND_WORT[s.zustand] || s.zustand }) : null);
   }
 
   function spListe(d, kindName, mo) {
