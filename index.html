@@ -77,11 +77,11 @@
   .datum .wt { font-weight: 600; }
   .datum .rest { font-weight: 300; color: rgba(29, 27, 34, 0.58); }
   /* In Woche und Monat wird der Kopf klein, damit das Raster Platz hat */
-  html.ansicht-woche .kopf, html.ansicht-monat .kopf { padding-top: 36px; }
-  html.ansicht-woche .kopf-zeile, html.ansicht-monat .kopf-zeile { display: inline-block; vertical-align: baseline; }
-  html.ansicht-woche .uhr, html.ansicht-monat .uhr { font-size: 48px; font-weight: 300; line-height: 1; }
-  html.ansicht-woche .datum, html.ansicht-monat .datum { display: inline-block; font-size: 24px; margin: 0 0 0 16px; vertical-align: baseline; }
-  html.ansicht-woche .busse, html.ansicht-monat .busse, html.ansicht-woche .stoerer, html.ansicht-monat .stoerer { display: none; }
+  html.ansicht-kalender .kopf { padding-top: 36px; }
+  html.ansicht-kalender .kopf-zeile { display: inline-block; vertical-align: baseline; }
+  html.ansicht-kalender .uhr { font-size: 48px; font-weight: 300; line-height: 1; }
+  html.ansicht-kalender .datum { display: inline-block; font-size: 24px; margin: 0 0 0 16px; vertical-align: baseline; }
+  html.ansicht-kalender .busse, html.ansicht-kalender .stoerer { display: none; }
 
   .busse { border-radius: 26px; padding: 6px 8px; margin-left: 20px; overflow: hidden; }
   .busse:empty { display: none; }
@@ -503,7 +503,7 @@
   const AKTUALISIEREN_MS = 5 * 60 * 1000;
   const WISCH_SCHWELLE = 45;                // ab so vielen Pixeln gilt es als Wischen
   // Bei jeder Änderung hochzählen und genauso in version.txt eintragen
-  const SEITEN_VERSION = '2026-12-12h';
+  const SEITEN_VERSION = '2026-12-12i';
   const RUHE_ZURUECK_MS = 3 * 60 * 1000;    // ohne Berührung zurück zu "Heute"
   const RUHE_EBENE_MS = 10 * 60 * 1000;     // offene Eingaben schließen
   const RUHE_LEISTE_MS = 20 * 1000;         // dann blendet sich die Leiste unten aus
@@ -533,7 +533,10 @@
     schuleFehler: '',
     blockKind: '',
     kalModus: (function () {
-      try { return localStorage.getItem('fg_kalmodus') === 'monat' ? 'monat' : 'woche'; } catch (e) { return 'woche'; }
+      try {
+        const m = localStorage.getItem('fg_kalmodus');
+        return (m === 'monat' || m === 'kaltag') ? m : 'woche';
+      } catch (e) { return 'woche'; }
     })(),
     tagModus: (function () {
       try { return localStorage.getItem('fg_tagmodus') === 'zeit' ? 'zeit' : 'liste'; } catch (e) { return 'liste'; }
@@ -853,11 +856,15 @@
     htmlKlasse('ruhe', zustand.bereit && $('ebene').hidden && Date.now() - zustand.letzteBeruehrung > RUHE_LEISTE_MS);
   }
 
+  // 'tag' ist die Startseite, sonst entscheidet der Kalender
+  function sicht() { return zustand.ansicht === 'tag' ? 'tag' : zustand.kalModus; }
+
   function istAktuell() {
     const heute = tagBeginn(new Date());
     const d = zustand.datum;
-    if (zustand.ansicht === 'tag') { return gleicherTag(d, heute); }
-    if (zustand.ansicht === 'woche') { return gleicherTag(wochenBeginn(d), wochenBeginn(heute)); }
+    const a = sicht();
+    if (a === 'tag' || a === 'kaltag') { return gleicherTag(d, heute); }
+    if (a === 'woche') { return gleicherTag(wochenBeginn(d), wochenBeginn(heute)); }
     return d.getFullYear() === heute.getFullYear() && d.getMonth() === heute.getMonth();
   }
 
@@ -872,8 +879,9 @@
 
   function blaettern(richtung) {
     const d = zustand.datum;
-    if (zustand.ansicht === 'tag') { zustand.datum = plusTage(d, richtung); }
-    else if (zustand.ansicht === 'woche') { zustand.datum = plusTage(d, 7 * richtung); }
+    const a = sicht();
+    if (a === 'tag' || a === 'kaltag') { zustand.datum = plusTage(d, richtung); }
+    else if (a === 'woche') { zustand.datum = plusTage(d, 7 * richtung); }
     else { zustand.datum = new Date(d.getFullYear(), d.getMonth() + richtung, 1); }
     zeichnen();
   }
@@ -929,9 +937,10 @@
     if (!zustand.bereit || !$('ebene').hidden || document.hidden) { return; }
     const d = zustand.datum;
     const bereiche = [];
-    if (zustand.ansicht === 'tag') {
+    const a = sicht();
+    if (a === 'tag' || a === 'kaltag') {
       [-7, 0, 7].forEach((v) => bereiche.push(zeitBereich(plusTage(d, v))));
-    } else if (zustand.ansicht === 'woche') {
+    } else if (a === 'woche') {
       [-7, 7].forEach((v) => { const a = wochenBeginn(plusTage(d, v)); bereiche.push([a, plusTage(a, 8)]); });
     } else {
       [-1, 1].forEach((v) => {
@@ -1317,13 +1326,27 @@
     stundenplanZeichnen();
   }
 
-  // Jedes Fach bekommt eine feste Farbe, damit man die Woche auf einen Blick liest
-  const FACH_FARBEN = ['#7986cb', '#33b679', '#f6bf26', '#039be5', '#8e24aa', '#0b8043', '#e67c73', '#f4511e'];
+  // Gleiche Fächer, gleiche Farbe — auch wenn die drei Schulen sie anders nennen.
+  // Rot bleibt frei, das heißt im Stundenplan "fällt aus".
+  const FACH_GRUPPEN = [
+    [/deutsch/i, '#039be5'],                                        // blau
+    [/mathe/i, '#f6bf26'],                                          // gelb
+    [/(naturwissensch|chemie|biologie|\bbio\b|physik)/i, '#0b8043'],  // grün
+    [/(englisch|spanisch|franz|latein|niederl|russisch)/i, '#8e24aa'], // violett
+    [/(gesellschaft|erdkunde|geschichte|politik|sachunterricht|weltkunde)/i, '#f4511e'] // orange
+  ];
+  // Alles, was nur ein Kind hat, bekommt einen Grauton
+  const FACH_GRAU = ['#8c9196', '#a9a39c', '#90a4ae', '#9e9e9e', '#a1887f', '#7f8a94'];
+
   function fachFarbe(name) {
-    const t = String(name || '').toLowerCase();
+    const t = String(name || '');
+    for (let i = 0; i < FACH_GRUPPEN.length; i++) {
+      if (FACH_GRUPPEN[i][0].test(t)) { return FACH_GRUPPEN[i][1]; }
+    }
+    const k = t.toLowerCase();
     let summe = 0;
-    for (let i = 0; i < t.length; i++) { summe += t.charCodeAt(i) * (i + 1); }
-    return FACH_FARBEN[summe % FACH_FARBEN.length];
+    for (let i = 0; i < k.length; i++) { summe += k.charCodeAt(i) * (i + 1); }
+    return FACH_GRAU[summe % FACH_GRAU.length];
   }
 
   function spRaster(d, kindName, mo) {
@@ -1490,13 +1513,14 @@
 
   function zeichnen() {
     leisteAktualisieren();
-    ['tag', 'woche', 'monat'].forEach((a) => htmlKlasse('ansicht-' + a, a === zustand.ansicht));
+    const a = sicht();
+    ['tag', 'kaltag', 'woche', 'monat'].forEach((x) => htmlKlasse('ansicht-' + x, x === a));
     htmlKlasse('ansicht-kalender', zustand.ansicht !== 'tag');
     const nr = ++zustand.zeichenNr;
     const ziel = $('inhalt');
     let arbeit;
-    if (zustand.ansicht === 'woche') { arbeit = wocheBauen(); }
-    else if (zustand.ansicht === 'monat') { arbeit = monatBauen(); }
+    if (a === 'woche') { arbeit = wocheBauen(); }
+    else if (a === 'monat') { arbeit = monatBauen(); }
     else { arbeit = tagBauen(); }
     arbeit.then((knoten) => {
       if (nr !== zustand.zeichenNr) { return; }
@@ -1566,7 +1590,7 @@
       zustand.naechster = istHeute ? termine.filter((t) => !ueberTag(t, tag) && t.ende > jetzt)[0] : null;
 
       // Die Schulzeile steht im Kopf der Karte: sie gilt für heute und kostet keine eigene Zeile
-      const schule = istHeute ? schulBlockBauen() : null;
+      const schule = (istHeute && zustand.ansicht === 'tag') ? schulBlockBauen() : null;
       let kopf = null, karte;
       if (zustand.tagModus === 'zeit') {
         kopf = h('div', { class: 'titelzeile', text: tagTitel(tag) });
@@ -1588,7 +1612,7 @@
       }
 
       return h('div', null,
-        tagModusLeiste(),
+        zustand.ansicht === 'tag' ? tagModusLeiste() : kalLeiste(),
         kopf,
         // Die Hinweise für heute stehen schon oben im Kopf
         istHeute ? null : hinweisTags(hinweiseFuer(liste, tag)),
@@ -1803,15 +1827,15 @@
   // Im Kalender zwischen Woche und Monat umschalten
   function kalLeiste() {
     const knopf = (modus, text) => h('button', { type: 'button',
-      class: zustand.ansicht === modus ? 'aktiv' : '', onclick: () => kalModusSetzen(modus) }, text);
+      class: zustand.kalModus === modus ? 'aktiv' : '', onclick: () => kalModusSetzen(modus) }, text);
     return h('div', { class: 'tagmodus', style: 'margin-bottom:4px' },
-      h('div', null, knopf('woche', 'Woche'), knopf('monat', 'Monat')));
+      h('div', null, knopf('kaltag', 'Tag'), knopf('woche', 'Woche'), knopf('monat', 'Monat')));
   }
 
   function kalModusSetzen(modus) {
-    if (zustand.ansicht === modus) { return; }
+    if (zustand.kalModus === modus) { return; }
     zustand.kalModus = modus;
-    zustand.ansicht = modus;
+    zustand.ansicht = 'kalender';
     try { localStorage.setItem('fg_kalmodus', modus); } catch (err) { /* geht auch ohne */ }
     zeichnen();
   }
@@ -2586,8 +2610,7 @@
       zustand.datum = tagBeginn(new Date());
       zustand.ansicht = 'tag';
     } else {
-      // Der Kalender bleibt bei dem Tag, den man gerade angesehen hat
-      zustand.ansicht = zustand.kalModus;
+      zustand.ansicht = 'kalender';
     }
     zeichnen();
   });
