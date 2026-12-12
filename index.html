@@ -489,7 +489,7 @@
   const TAGE_FENSTER = 3;                   // so viele Tage stehen unter der Heute-Karte
   const WISCH_SCHWELLE = 45;                // ab so vielen Pixeln gilt es als Wischen
   // Bei jeder Änderung hochzählen und genauso in version.txt eintragen
-  const SEITEN_VERSION = '2026-12-12c';
+  const SEITEN_VERSION = '2026-12-12d';
   const RUHE_ZURUECK_MS = 3 * 60 * 1000;    // ohne Berührung zurück zu "Heute"
   const RUHE_EBENE_MS = 10 * 60 * 1000;     // offene Eingaben schließen
   const RUHE_LEISTE_MS = 20 * 1000;         // dann blendet sich die Leiste unten aus
@@ -516,6 +516,7 @@
       try { return localStorage.getItem('fg_planmodus') === 'liste' ? 'liste' : 'raster'; } catch (e) { return 'raster'; }
     })(),
     zaLetzterTag: '',
+    schuleFehler: '',
     tagModus: (function () {
       try { return localStorage.getItem('fg_tagmodus') === 'zeit' ? 'zeit' : 'liste'; } catch (e) { return 'liste'; }
     })(),
@@ -1154,9 +1155,14 @@
     const heute = tagBeginn(new Date());
     return api({ aktion: 'schule', von: ymd(heute), bis: ymd(plusTage(heute, 1)) }).then((d) => {
       zustand.schule = d;
+      zustand.schuleFehler = d.eingerichtet ? '' : 'In den Einstellungen ist kein Kind eingetragen.';
       $('schuleKnopf').hidden = !d.eingerichtet;
       if ($('ebene').hidden) { kopfStoerer(); }
-    }).catch(() => { /* ohne Stundenplan läuft der Rest weiter */ });
+    }).catch((e) => {
+      // Lieber sichtbar scheitern als stillschweigend nichts anzeigen
+      zustand.schuleFehler = e.message;
+      if ($('ebene').hidden) { kopfStoerer(); }
+    });
   }
 
   // Tagsüber zählt heute, am Abend schon der nächste Tag: das Sportzeug muss vorher gepackt sein
@@ -1184,6 +1190,9 @@
 
   function schulStoerer() {
     const d = zustand.schule;
+    if (zustand.schuleFehler) {
+      return [schulChip('Stundenplan', zustand.schuleFehler, '#d50000', '')];
+    }
     if (!d || !d.eingerichtet) { return []; }
     const tag = ymd(schulStoererTag());
     const wort = tag === ymd(tagBeginn(new Date())) ? 'Heute' : 'Morgen';
