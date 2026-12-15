@@ -882,6 +882,12 @@ var BUS_START = [
 ];
 var BUS_ANZEIGE_AB = '06:00';     // ab wann morgens die Busse oben stehen
 var BUS_NACHLAUF_MIN = 2;         // so lange nach der Abfahrt bleibt die Zeile stehen
+var BUS_TOLERANZ_MIN = 15;        // Fahrplanwechsel: so weit darf die Abfahrt verrutschen
+
+function busMinuten_(hhmm) {
+  var t = String(hhmm).split(':');
+  return Number(t[0]) * 60 + Number(t[1]);
+}
 
 function busSchluessel_() {
   return typeof VBN_SCHLUESSEL !== 'undefined' && VBN_SCHLUESSEL ? String(VBN_SCHLUESSEL) : '';
@@ -946,12 +952,30 @@ function busse_() {
       var alle = abfahrtenJeHalt[schl].filter(function (a) {
         return a.linie === b.linie && a.plan === b.zeit && (!b.richtung || a.richtung === b.richtung);
       });
+      // Fahrplanwechsel: gleiche Linie, gleiche Richtung, ein paar Minuten verschoben.
+      // Nur mit gemerkter Richtung, sonst koennte es der Bus in die Gegenrichtung sein.
+      var verschoben = false;
+      if (!alle.length && b.richtung) {
+        var ziel = busMinuten_(b.zeit);
+        var nah = abfahrtenJeHalt[schl].filter(function (a) {
+          return a.linie === b.linie && a.richtung === b.richtung &&
+            Math.abs(busMinuten_(a.plan) - ziel) <= BUS_TOLERANZ_MIN;
+        });
+        if (nah.length) {
+          nah.sort(function (x, y) {
+            return Math.abs(busMinuten_(x.plan) - ziel) - Math.abs(busMinuten_(y.plan) - ziel);
+          });
+          alle = [nah[0]];
+          verschoben = true;
+        }
+      }
       if (!alle.length) { f.status = 'nichtImPlan'; return f; }
       // Gleiche Linie zur gleichen Minute in beide Richtungen: nicht raten
       var richtungen = {};
       alle.forEach(function (a) { richtungen[a.richtung] = true; });
       if (Object.keys(richtungen).length > 1) { f.status = 'mehrdeutig'; return f; }
       var treffer = alle[0];
+      if (verschoben) { f.verschoben = true; f.geplant = b.zeit; f.plan = treffer.plan; }
       f.richtung = treffer.richtung;
       f.erwartet = treffer.erwartet;
       f.verspaetung = treffer.verspaetung;
