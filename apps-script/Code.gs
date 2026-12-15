@@ -877,7 +877,7 @@ function passend_(liste, gesucht, was) {
 var BUS_BASIS = 'http://gtfsr.vbn.de/api/routers/connect';
 var BUS_HALT_START = { name: 'Scharmbeckstotel(OHZ) Schule', lat: 53.204086, lon: 8.7565751, ids: [] };
 var BUS_START = [
-  { id: 'tammo', name: 'Tammo', halt: BUS_HALT_START, linie: '680', zeit: '07:38', richtung: '', tage: [1, 2, 3, 4, 5] },
+  { id: 'tammo', name: 'Tammo', halt: BUS_HALT_START, linie: '680', zeit: '07:37', richtung: '', tage: [1, 2, 3, 4, 5] },
   { id: 'meta', name: 'Meta', halt: BUS_HALT_START, linie: '662', zeit: '07:22', richtung: '', tage: [1, 2, 3, 4, 5] }
 ];
 var BUS_ANZEIGE_AB = '06:00';     // ab wann morgens die Busse oben stehen
