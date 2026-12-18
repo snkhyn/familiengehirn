@@ -36,5 +36,5 @@ var PLAN_FEST = [{
   Di: ['Sport', 'Kunst, Textil und Werken', 'Deutsch', 'Mathe', '', 'Mittagessen', 'Hausaufgaben', 'Freispiel'],
   Mi: ['Deutsch', 'Sachunterricht', 'Mathe', 'Mathe', 'Sport', 'Mittagessen', 'Hausaufgaben', 'Freispiel'],
   Do: ['Mathe', 'Deutsch', 'Basis', 'Werte und Normen / Religion', '', 'Mittagessen', 'Hausaufgaben', 'Freispiel'],
-  Fr: ['Deutsch', 'Klassenrat', 'Werte und Normen / Religion', 'Kunst, Textil und Werken', '', '', '', '']
+  Fr: ['Deutsch', 'Klassenrat', 'Werte und Normen / Religion', 'Kunst, Textil und Werken', 'Unterricht', '', '', '']
 }];
