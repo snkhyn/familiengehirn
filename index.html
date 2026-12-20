@@ -222,6 +222,28 @@
   .za .blk.vorbei { opacity: 0.45; }
   .za .jetzt { position: absolute; left: 50px; right: 0; height: 2px; background: #d50000; pointer-events: none; }
   .za .jetzt i { position: absolute; left: -4px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: #d50000; }
+  .wz .wz-kopf, .wz .wz-ganz { display: -webkit-flex; display: flex; }
+  .wz .wz-kopf > .z, .wz .wz-ganz > .z { -webkit-flex: 0 0 62px; flex: 0 0 62px; }
+  .wz .wz-kopf > .d { -webkit-flex: 1; flex: 1; min-width: 0; padding-bottom: 8px; text-align: left;
+    font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: rgba(29, 27, 34, 0.55); }
+  .wz .wz-kopf > .d.heute b { display: inline-block; background: #1d1b22; color: #fff; border-radius: 6px; padding: 2px 7px; margin-left: -4px; }
+  .wz .wz-ganz > .g { -webkit-flex: 1; flex: 1; min-width: 0; padding: 0 3px 6px 0; }
+  .wz .wz-ganz > .g button { display: block; width: 100%; border-radius: 8px; padding: 3px 6px; margin-bottom: 3px;
+    font-size: 13px; font-weight: 600; line-height: 1.2; text-align: left; overflow: hidden;
+    word-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
+  .wz .gitter { position: relative; }
+  .wz .reihe { position: relative; border-top: 1px solid rgba(255, 255, 255, 0.7); }
+  .wz .reihe:first-child { border-top: 0; }
+  .wz .reihe span { position: absolute; left: 0; top: -10px; width: 50px; text-align: right; font-size: 13px; color: rgba(29, 27, 34, 0.45); }
+  .wz .flaeche { position: absolute; left: 62px; right: 0; top: 0; bottom: 0; display: -webkit-flex; display: flex; }
+  .wz .flaeche .sp { position: relative; -webkit-flex: 1; flex: 1; min-width: 0; }
+  .wz .blk { position: absolute; border-radius: 9px; padding: 2px 5px; overflow: hidden; text-align: left; display: block; }
+  .wz .blk.eng .t { word-wrap: normal; -webkit-hyphens: none; hyphens: none; }
+  .wz .blk .t { display: block; font-size: 13px; font-weight: 600; line-height: 1.2;
+    word-wrap: break-word; -webkit-hyphens: auto; hyphens: auto; }
+  .wz .blk.vorbei { opacity: 0.45; }
+  .wz .jetzt { position: absolute; left: 0; right: 3px; height: 2px; background: #d50000; pointer-events: none; }
+  .wz .jetzt i { position: absolute; left: -3px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: #d50000; }
   .za-ganz { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; margin: 0 0 12px 62px; }
   .za-ganz button { text-align: left; border-radius: 12px; padding: 7px 12px; font-size: 16px; font-weight: 600; margin: 0 8px 8px 0; }
   .za-leer { margin-left: 62px; font-size: 20px; font-weight: 300; color: rgba(29, 27, 34, 0.5); }
@@ -388,7 +410,10 @@
   html.himmel-nacht .tagmodus div { background: rgba(255, 255, 255, 0.12); }
   html.himmel-nacht .tagmodus button { color: rgba(242, 239, 248, 0.65); }
   html.himmel-nacht .tagmodus button.aktiv { background: rgba(255, 255, 255, 0.22); color: #f2eff8; }
-  html.himmel-nacht .za .reihe { border-top-color: rgba(255, 255, 255, 0.14); }
+  html.himmel-nacht .za .reihe, html.himmel-nacht .wz .reihe { border-top-color: rgba(255, 255, 255, 0.14); }
+  html.himmel-nacht .wz .wz-kopf > .d { color: rgba(242, 239, 248, 0.55); }
+  html.himmel-nacht .wz .wz-kopf > .d.heute b { background: #f2eff8; color: #0d0b16; }
+  html.himmel-nacht .wz .reihe span { color: rgba(242, 239, 248, 0.5); }
   html.himmel-nacht .za .reihe span, html.himmel-nacht .za-leer { color: rgba(242, 239, 248, 0.5); }
   html.himmel-nacht .sp .tag h2, html.himmel-nacht .sp .st .z, html.himmel-nacht .sp .st .r,
   html.himmel-nacht .sp .st .f .kl, html.himmel-nacht .sp .leer, html.himmel-nacht .sp .st.ausfall .f { color: rgba(242, 239, 248, 0.6); }
@@ -507,7 +532,7 @@
   const AKTUALISIEREN_MS = 5 * 60 * 1000;
   const WISCH_SCHWELLE = 45;                // ab so vielen Pixeln gilt es als Wischen
   // Bei jeder Änderung hochzählen und genauso in version.txt eintragen
-  const SEITEN_VERSION = '2026-12-15d';
+  const SEITEN_VERSION = '2026-12-20a';
   const RUHE_ZURUECK_MS = 3 * 60 * 1000;    // ohne Berührung zurück zu "Heute"
   const RUHE_EBENE_MS = 10 * 60 * 1000;     // offene Eingaben schließen
   const RUHE_LEISTE_MS = 20 * 1000;         // dann blendet sich die Leiste unten aus
@@ -1720,6 +1745,34 @@
     return name + ', ' + d.getDate() + '. ' + MONATE[d.getMonth()];
   }
 
+  // Termine eines Tages in Stücke umrechnen; was sich überschneidet, teilt sich die Breite
+  function stueckeVerteilen(mitZeit, tagA, tagB) {
+    const stuecke = mitZeit.map((t) => ({
+      t: t, a: Math.max(t.start.getTime(), tagA), z: Math.min(t.ende.getTime(), tagB), spalte: 0, spalten: 1
+    }));
+    stuecke.sort((x, y) => (x.a - y.a) || (y.z - x.z));
+    let gruppe = [], maxEnde = 0;
+    const gruppeSchliessen = () => {
+      if (!gruppe.length) { return; }
+      const enden = [];
+      gruppe.forEach((st) => {
+        let i = 0;
+        while (i < enden.length && enden[i] > st.a) { i++; }
+        enden[i] = st.z;
+        st.spalte = i;
+      });
+      gruppe.forEach((st) => { st.spalten = enden.length; });
+      gruppe = [];
+    };
+    stuecke.forEach((st) => {
+      if (gruppe.length && st.a >= maxEnde) { gruppeSchliessen(); maxEnde = 0; }
+      gruppe.push(st);
+      if (st.z > maxEnde) { maxEnde = st.z; }
+    });
+    gruppeSchliessen();
+    return stuecke;
+  }
+
   function zeitachseBauen(tag, alle) {
     const jetzt = new Date();
     const tagA = tagBeginn(tag).getTime();
@@ -1752,29 +1805,7 @@
     }
 
     // Termine, die sich überschneiden, teilen sich die Breite
-    const stuecke = mitZeit.map((t) => ({
-      t: t, a: Math.max(t.start.getTime(), tagA), z: Math.min(t.ende.getTime(), tagB), spalte: 0, spalten: 1
-    }));
-    stuecke.sort((x, y) => (x.a - y.a) || (y.z - x.z));
-    let gruppe = [], maxEnde = 0;
-    const gruppeSchliessen = () => {
-      if (!gruppe.length) { return; }
-      const enden = [];
-      gruppe.forEach((st) => {
-        let i = 0;
-        while (i < enden.length && enden[i] > st.a) { i++; }
-        enden[i] = st.z;
-        st.spalte = i;
-      });
-      gruppe.forEach((st) => { st.spalten = enden.length; });
-      gruppe = [];
-    };
-    stuecke.forEach((st) => {
-      if (gruppe.length && st.a >= maxEnde) { gruppeSchliessen(); maxEnde = 0; }
-      gruppe.push(st);
-      if (st.z > maxEnde) { maxEnde = st.z; }
-    });
-    gruppeSchliessen();
+    const stuecke = stueckeVerteilen(mitZeit, tagA, tagB);
 
     const flaeche = h('div', { class: 'flaeche' });
     stuecke.forEach((st) => {
@@ -1838,7 +1869,7 @@
     if (zustand.zaLetzterTag === schl) { return; }
     zustand.zaLetzterTag = schl;
     setTimeout(() => {
-      const linie = document.querySelector('.za .jetzt');
+      const linie = document.querySelector('.za .jetzt, .wz .jetzt');
       if (!linie) { window.scrollTo(0, 0); return; }
       const ziel = linie.getBoundingClientRect().top + window.pageYOffset - window.innerHeight / 2;
       if (document.body.scrollHeight > window.innerHeight + 40) { window.scrollTo(0, Math.max(0, ziel)); }
@@ -1861,13 +1892,107 @@
     zeichnen();
   }
 
+  // Die ganze Woche als Zeitachse: sieben Spalten nebeneinander
+  function wochenZeitachse(beginn, liste) {
+    const jetzt = new Date();
+    const spalten = [];
+    let vonStd = ZEIT_VON, bisStd = ZEIT_BIS;
+
+    for (let i = 0; i < 7; i++) {
+      const tag = plusTage(beginn, i);
+      const tagA = tagBeginn(tag).getTime();
+      const tagB = plusTage(tagBeginn(tag), 1).getTime();
+      const amTag = termineAmTag(liste, tag).filter(inListe);
+      const mitZeit = amTag.filter((t) => !ueberTag(t, tag));
+      mitZeit.forEach((t) => {
+        const a = Math.floor((Math.max(t.start.getTime(), tagA) - tagA) / 3600000);
+        const z = Math.ceil((Math.min(t.ende.getTime(), tagB) - tagA) / 3600000);
+        if (a < vonStd) { vonStd = a; }
+        if (z > bisStd) { bisStd = z; }
+      });
+      spalten.push({ tag: tag, tagA: tagA, tagB: tagB, mitZeit: mitZeit,
+        ganze: amTag.filter((t) => ueberTag(t, tag)) });
+    }
+
+    // Liegt heute in dieser Woche, soll die laufende Stunde zu sehen sein
+    if (jetzt >= beginn && jetzt < plusTage(beginn, 7)) {
+      if (jetzt.getHours() < vonStd) { vonStd = jetzt.getHours(); }
+      if (jetzt.getHours() + 1 > bisStd) { bisStd = jetzt.getHours() + 1; }
+    }
+    vonStd = Math.max(0, vonStd);
+    bisStd = Math.min(24, Math.max(bisStd, vonStd + 4));
+    const STD_HOEHE = Math.max(STD_HOEHE_MIN, Math.min(STD_HOEHE_MAX, Math.round(ZEIT_ZIEL / (bisStd - vonStd))));
+
+    const reihen = [];
+    for (let st = vonStd; st < bisStd; st++) {
+      reihen.push(h('div', { class: 'reihe', style: 'height:' + STD_HOEHE + 'px' },
+        h('span', { text: ('0' + st).slice(-2) + ':00' })));
+    }
+
+    const kopf = h('div', { class: 'wz-kopf' }, h('span', { class: 'z' }));
+    const band = h('div', { class: 'wz-ganz' }, h('span', { class: 'z' }));
+    const flaeche = h('div', { class: 'flaeche' });
+    let hatGanze = false;
+
+    spalten.forEach((sp) => {
+      const istHeute = gleicherTag(sp.tag, jetzt);
+      kopf.appendChild(h('span', { class: 'd' + (istHeute ? ' heute' : ''), role: 'button',
+        style: 'cursor:pointer', onclick: () => zuTag(sp.tag) },
+        h('b', { text: WT_KURZ[sp.tag.getDay()] + ' ' + sp.tag.getDate() + '.' })));
+
+      const zelle = h('span', { class: 'g' });
+      sp.ganze.forEach((t) => {
+        hatGanze = true;
+        const farbe = blockFarbe(t);
+        zelle.appendChild(h('button', { type: 'button', text: t.titel || '(ohne Titel)',
+          style: 'background:' + farbe + ';color:' + schriftAuf(farbe),
+          onclick: t.id ? () => terminAnzeigen(t.id) : null }));
+      });
+      band.appendChild(zelle);
+
+      const saeule = h('div', { class: 'sp' });
+      stueckeVerteilen(sp.mitZeit, sp.tagA, sp.tagB).forEach((st) => {
+        const t = st.t;
+        const farbe = blockFarbe(t);
+        const oben = (st.a - sp.tagA) / 3600000 * STD_HOEHE - vonStd * STD_HOEHE;
+        const hoehe = Math.max(22, (st.z - st.a) / 3600000 * STD_HOEHE - 2);
+        const breite = 100 / st.spalten;
+        saeule.appendChild(h('button', {
+          type: 'button',
+          class: 'blk' + (st.spalten > 1 ? ' eng' : '') + (t.ende <= jetzt ? ' vorbei' : ''),
+          style: 'top:' + Math.round(oben) + 'px;height:' + Math.round(hoehe) + 'px;' +
+            'left:' + (st.spalte * breite) + '%;width:calc(' + breite + '% - 3px);' +
+            'background:' + farbe + ';color:' + schriftAuf(farbe),
+          onclick: t.id ? () => terminAnzeigen(t.id) : null
+        },
+          h('span', { class: 't', text: t.titel || '(ohne Titel)' })));
+      });
+      if (istHeute) {
+        const pos = (jetzt.getTime() - sp.tagA) / 3600000 * STD_HOEHE - vonStd * STD_HOEHE;
+        if (pos >= 0 && pos <= (bisStd - vonStd) * STD_HOEHE) {
+          saeule.appendChild(h('div', { class: 'jetzt', style: 'top:' + Math.round(pos) + 'px' }, h('i')));
+        }
+      }
+      flaeche.appendChild(saeule);
+    });
+
+    return h('div', { class: 'wz' }, kopf, hatGanze ? band : null,
+      h('div', { class: 'gitter' }, reihen, flaeche));
+  }
+
   function wocheBauen() {
     const beginn = wochenBeginn(zustand.datum);
     const ende = plusTage(beginn, 6);
     return termineLaden(beginn, plusTage(beginn, 8)).then((liste) => {
       const heute = new Date();
-      const teile = [kalLeiste(), h('div', { class: 'titelzeile', text: 'KW ' + kw(beginn) + ' · ' + beginn.getDate() + '. ' +
-        (beginn.getMonth() !== ende.getMonth() ? MONATE[beginn.getMonth()] + ' ' : '') + '– ' + datumOhneTag(ende) })];
+      const titel = h('div', { class: 'titelzeile', text: 'KW ' + kw(beginn) + ' · ' + beginn.getDate() + '. ' +
+        (beginn.getMonth() !== ende.getMonth() ? MONATE[beginn.getMonth()] + ' ' : '') + '– ' + datumOhneTag(ende) });
+      if (zustand.tagModus === 'zeit') {
+        zeitachseScrollen(beginn);
+        return h('div', null, h('div', null, kalLeiste(), tagModusLeiste()), titel,
+          h('div', { class: 'karte' }, wochenZeitachse(beginn, liste)));
+      }
+      const teile = [h('div', null, kalLeiste(), tagModusLeiste()), titel];
       for (let i = 0; i < 7; i++) {
         const tag = plusTage(beginn, i);
         const termine = termineAmTag(liste, tag).filter(inListe);
