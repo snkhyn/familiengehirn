@@ -3,7 +3,7 @@
 // Geheimwort, Kalendername und Adresse für die Abfuhrtermine stehen in der Datei "Einstellungen.gs".
 // Diese Datei (Code.gs) kann bei Updates komplett ersetzt werden.
 
-var VERSION = '1.3';
+var VERSION = '1.4';
 
 // Googles Terminfarben (Nummer -> Farbwert wie im Google Kalender)
 var FARBEN = {
@@ -43,9 +43,9 @@ function doGet(e) {
     if (aktion === 'eintragen') { return antwort_(eintragen_(p.daten || '')); }
     if (aktion === 'rueckgaengig') { return antwort_(rueckgaengig_(p.stapel)); }
     if (aktion === 'terminEintragen') { return antwort_(terminEintragen_(JSON.parse(p.daten || '{}'))); }
-    if (aktion === 'terminDetails') { return antwort_(terminDetails_(p.id)); }
-    if (aktion === 'terminAendern') { return antwort_(terminAendern_(p.id, JSON.parse(p.daten || '{}'))); }
-    if (aktion === 'terminLoeschen') { return antwort_(terminLoeschen_(p.id)); }
+    if (aktion === 'terminDetails') { return antwort_(terminDetails_(p.id, p.datum)); }
+    if (aktion === 'terminAendern') { return antwort_(terminAendern_(p.id, p.datum, JSON.parse(p.daten || '{}'), p.umfang)); }
+    if (aktion === 'terminLoeschen') { return antwort_(terminLoeschen_(p.id, p.datum, p.umfang)); }
     if (aktion === 'terminWiederherstellen') { return antwort_(terminWiederherstellen_(p.stapel)); }
     if (aktion === 'kategorien') { return antwort_({ ok: true, kategorien: kategorienLesen_() }); }
     if (aktion === 'kategorienSpeichern') { return antwort_(kategorienSpeichern_(JSON.parse(p.daten || '[]'))); }
@@ -283,7 +283,17 @@ function rueckgaengig_(stapel) {
   if (!roh) { throw new Error('Diese Einträge lassen sich nicht mehr rückgängig machen.'); }
   var k = kalender_();
   var geloescht = 0;
-  JSON.parse(roh).forEach(function (id) {
+  // Ältere Stapel enthalten nur Kennungen, neuere auch den Hinweis, ob es eine Serie war
+  JSON.parse(roh).forEach(function (eintrag) {
+    var id = typeof eintrag === 'string' ? eintrag : eintrag.id;
+    if (typeof eintrag === 'object' && eintrag.serie) {
+      var reihe = k.getEventSeriesById(id);
+      if (reihe && String(reihe.getDescription() || '').indexOf(MARKE) === 0) {
+        reihe.deleteEventSeries();
+        geloescht++;
+      }
+      return;
+    }
     var t = k.getEventById(id);
     if (t && String(t.getDescription() || '').indexOf(MARKE) === 0) {
       t.deleteEvent();
@@ -300,6 +310,29 @@ function stapelSpeichern_(ids) {
   PropertiesService.getScriptProperties().setProperty('stapel_' + stapel, JSON.stringify(ids));
   stapelAufraeumen_();
   return stapel;
+}
+
+// ---------------------------------------------------------------------------
+// Wiederholungen
+// ---------------------------------------------------------------------------
+
+var WIEDERHOLUNGEN = ['taeglich', 'woechentlich', 'zweiwoechentlich', 'monatlich', 'jaehrlich'];
+
+// Baut die Regel für eine neue Serie. bis ist das letzte Datum, an dem der Termin
+// noch stattfindet; leer bedeutet: ohne Ende.
+function wiederholungBauen_(art, bis) {
+  if (!art) { return null; }
+  if (WIEDERHOLUNGEN.indexOf(art) < 0) { throw new Error('Unbekannte Wiederholung.'); }
+  var r = CalendarApp.newRecurrence();
+  var regel;
+  if (art === 'taeglich') { regel = r.addDailyRule(); }
+  else if (art === 'woechentlich') { regel = r.addWeeklyRule(); }
+  else if (art === 'zweiwoechentlich') { regel = r.addWeeklyRule().interval(2); }
+  else if (art === 'monatlich') { regel = r.addMonthlyRule(); }
+  else { regel = r.addYearlyRule(); }
+  var ende = datumLesen_(bis);
+  if (ende) { regel.until(new Date(ende.getFullYear(), ende.getMonth(), ende.getDate() + 1)); }
+  return r;
 }
 
 // ---------------------------------------------------------------------------
@@ -323,41 +356,72 @@ function terminEintragen_(d) {
   if (ort) { optionen.location = ort; }
 
   var k = kalender_();
+  var wdh = wiederholungBauen_(d.wiederholung, d.wiederholungBis);
   var termin, start;
   if (d.ganztags) {
     var bis = datumLesen_(d.bis) || datum;
     if (bis < datum) { bis = datum; }
     if (bis.getTime() - datum.getTime() > 60 * TAG_MS) { throw new Error('Zeitraum zu lang.'); }
+    if (wdh && bis.getTime() !== datum.getTime()) {
+      throw new Error('Ein mehrtägiger Termin lässt sich nicht wiederholen. Bitte entweder den Zeitraum oder die Wiederholung weglassen.');
+    }
     start = datum;
-    termin = bis.getTime() === datum.getTime()
-      ? k.createAllDayEvent(titel, datum, optionen)
-      : k.createAllDayEvent(titel, datum, new Date(bis.getFullYear(), bis.getMonth(), bis.getDate() + 1), optionen);
+    if (wdh) {
+      termin = k.createAllDayEventSeries(titel, datum, wdh, optionen);
+    } else {
+      termin = bis.getTime() === datum.getTime()
+        ? k.createAllDayEvent(titel, datum, optionen)
+        : k.createAllDayEvent(titel, datum, new Date(bis.getFullYear(), bis.getMonth(), bis.getDate() + 1), optionen);
+    }
   } else {
     if (!zeitGueltig_(d.beginn) || !zeitGueltig_(d.ende)) { throw new Error('Bitte Beginn und Ende angeben.'); }
     var b = d.beginn.split(':'), e = d.ende.split(':');
     start = new Date(datum.getFullYear(), datum.getMonth(), datum.getDate(), +b[0], +b[1]);
     var ende = new Date(datum.getFullYear(), datum.getMonth(), datum.getDate(), +e[0], +e[1]);
     if (ende <= start) { ende = new Date(datum.getFullYear(), datum.getMonth(), datum.getDate() + 1, +e[0], +e[1]); }
-    termin = k.createEvent(titel, start, ende, optionen);
+    termin = wdh ? k.createEventSeries(titel, start, ende, wdh, optionen) : k.createEvent(titel, start, ende, optionen);
   }
   if (kat && kat.farbe) { termin.setColor(kat.farbe); }
   erinnerungenSetzen_(termin, erinnerungenPruefen_(d.erinnerungen), start, !!d.ganztags);
-  return { ok: true, stapel: stapelSpeichern_([termin.getId()]) };
+  return { ok: true, stapel: stapelSpeichern_([{ id: termin.getId(), serie: !!wdh }]) };
 }
 
 // ---------------------------------------------------------------------------
 // Einzelnen Termin ansehen, ändern, löschen
 // ---------------------------------------------------------------------------
 
-function terminHolen_(id) {
-  if (!String(id || '').trim()) { throw new Error('Kein Termin angegeben.'); }
-  var t = kalender_().getEventById(String(id));
-  if (!t) { throw new Error('Diesen Termin gibt es nicht mehr. Vielleicht wurde er woanders gelöscht.'); }
-  return t;
+// Einen Termin holen.
+// Wichtig: Über seine Kennung gefragt behauptet ein Termin, er gehöre zu keiner Serie
+// (isRecurringEvent liefert dann false). Aus der Tagesliste geholt weiß er es richtig.
+// Alle Termine einer Serie teilen sich dieselbe Kennung, deshalb braucht es den Tag dazu.
+// Rückgabe: { ev: Termin, ausListe: true, wenn die Auskunft verlässlich ist }
+function terminHolen_(id, datum) {
+  var kennung = String(id || '').trim();
+  if (!kennung) { throw new Error('Kein Termin angegeben.'); }
+  var k = kalender_();
+  var roh = k.getEventById(kennung);
+  var tage = [];
+  var gewuenscht = datumLesen_(datum);
+  if (gewuenscht) { tage.push(gewuenscht); }
+  if (roh) {
+    var s = roh.getStartTime();
+    var ab = new Date(s.getFullYear(), s.getMonth(), s.getDate());
+    if (!gewuenscht || ab.getTime() !== gewuenscht.getTime()) { tage.push(ab); }
+  }
+  for (var i = 0; i < tage.length; i++) {
+    var tag = tage[i];
+    var treffer = k.getEvents(tag, new Date(tag.getFullYear(), tag.getMonth(), tag.getDate() + 1))
+      .filter(function (x) { return x.getId() === kennung; });
+    if (treffer.length) { return { ev: treffer[0], ausListe: true }; }
+  }
+  if (!roh) { throw new Error('Diesen Termin gibt es nicht mehr. Vielleicht wurde er woanders gelöscht.'); }
+  return { ev: roh, ausListe: false };
 }
 
-function wiederkehrend_(t) {
-  try { return !!t.isRecurringEvent(); } catch (e) { return false; }
+// Gehört der Termin zu einer Serie? Im Zweifel ja, damit nichts aus Versehen verschwindet.
+function wiederkehrend_(t, ausListe) {
+  if (!ausListe) { return true; }
+  try { return !!t.isRecurringEvent(); } catch (e) { return true; }
 }
 
 // Unsere eigenen Markierungen stehen am Anfang der Beschreibung und gehören nicht in die Notiz
@@ -371,35 +435,94 @@ function notizLesen_(beschreibung) {
   return b.replace(/^\s+/, '').slice(0, 2000);
 }
 
-function terminPacken_(t) {
+function terminPacken_(t, ausListe) {
   var beschreibung = String(t.getDescription() || '');
-  var wieder = wiederkehrend_(t);
+  var start = t.getStartTime();
   return {
     id: t.getId(),
     titel: t.getTitle(),
-    start: t.getStartTime().toISOString(),
+    start: start.toISOString(),
     ende: t.getEndTime().toISOString(),
+    // Der Tag, an dem dieser Termin steht. Gehört zur Kennung dazu, weil sich alle
+    // Termine einer Serie dieselbe Kennung teilen.
+    datum: ymd_(new Date(start.getFullYear(), start.getMonth(), start.getDate())),
     ganztags: t.isAllDayEvent(),
     ort: t.getLocation() || '',
     notiz: notizLesen_(beschreibung),
     farbe: t.getColor() || '',
     erinnerungen: t.getPopupReminders() || [],
-    wiederkehrend: wieder,
+    wiederkehrend: wiederkehrend_(t, ausListe),
     abfall: beschreibung.indexOf(ABFALL_MARKE) === 0,
-    // Wiederkehrende Termine fasst das Familiengehirn nicht an: sonst könnte aus Versehen
-    // die ganze Reihe verschwinden. Die ändert man im Google Kalender.
-    aenderbar: !wieder
+    // Falsch zugeordnete Termine werden nicht angefasst, die ändert man im Google Kalender.
+    aenderbar: !!ausListe
   };
 }
 
-function terminDetails_(id) {
-  return { ok: true, termin: terminPacken_(terminHolen_(id)) };
+function terminDetails_(id, datum) {
+  var h = terminHolen_(id, datum);
+  return { ok: true, termin: terminPacken_(h.ev, h.ausListe) };
+}
+
+// Ändert alles an einer ganzen Reihe außer Datum und Uhrzeit. Die bestehende
+// Wiederholungsregel lässt sich über Apps Script nicht auslesen; sie neu zu setzen
+// würde das Muster zerstören. Deshalb bleiben Termin und Zeit dem Einzeltermin vorbehalten.
+function reiheAendern_(id, d, alt) {
+  var reihe = kalender_().getEventSeriesById(String(id));
+  if (!reihe) { throw new Error('Die Reihe lässt sich nicht finden.'); }
+  var titel = String(d.titel || '').trim();
+  if (!titel) { throw new Error('Bitte angeben, was ansteht.'); }
+  if (titel.length > 120) { throw new Error('Der Titel ist zu lang.'); }
+
+  var zeitGeaendert = String(d.datum || '') !== alt.datum || !!d.ganztags !== alt.ganztags;
+  if (!zeitGeaendert && !alt.ganztags) {
+    zeitGeaendert = String(d.beginn || '') !== alt.beginn || String(d.ende || '') !== alt.ende;
+  }
+  if (zeitGeaendert) {
+    throw new Error('Datum und Uhrzeit einer ganzen Reihe kann ich nicht ändern, das geht nur im Google Kalender. Alles andere ändere ich gern für alle Termine.');
+  }
+
+  var kat = null;
+  kategorienLesen_().forEach(function (x) { if (x.id === d.kategorie) { kat = x; } });
+  reihe.setTitle(titel);
+  reihe.setLocation(String(d.ort || '').trim().slice(0, 200));
+  var beschreibung = String(reihe.getDescription() || '');
+  if (beschreibung.indexOf(MARKE) === 0) {
+    reihe.setDescription(MARKE + (kat ? '\nKategorie: ' + kat.name : '') +
+      (notizLesen_(beschreibung) ? '\n\n' + notizLesen_(beschreibung) : ''));
+  }
+  erinnerungenSetzen_(reihe, erinnerungenPruefen_(d.erinnerungen), alt.start, !!d.ganztags);
+  var warnung = '';
+  if (kat && kat.farbe) {
+    reihe.setColor(kat.farbe);
+  } else if (kat && !kat.farbe) {
+    warnung = 'Alles geändert. Nur die Farbe blieb: zurück auf die Kalenderfarbe geht nur im Google Kalender.';
+  }
+  return { ok: true, reihe: true, warnung: warnung };
 }
 
 // d wie bei terminEintragen_; kategorie '' bedeutet: Farbe so lassen, wie sie ist
-function terminAendern_(id, d) {
-  var t = terminHolen_(id);
-  if (wiederkehrend_(t)) { throw new Error('Das ist ein wiederkehrender Termin. Den kannst du nur im Google Kalender ändern.'); }
+// umfang: '' bei einem einzelnen Termin, sonst 'einer' oder 'alle'
+function terminAendern_(id, datumHer, d, umfang) {
+  var h = terminHolen_(id, datumHer);
+  var t = h.ev;
+  if (!h.ausListe) {
+    throw new Error('Diesen Termin kann ich gerade nicht eindeutig zuordnen. Bitte im Google Kalender ändern.');
+  }
+  if (wiederkehrend_(t, h.ausListe)) {
+    if (umfang !== 'einer' && umfang !== 'alle') {
+      throw new Error('Bitte angeben, ob nur dieser Termin oder die ganze Reihe geändert werden soll.');
+    }
+    if (umfang === 'alle') {
+      var s0 = t.getStartTime(), e0 = t.getEndTime(), tz = Session.getScriptTimeZone();
+      return reiheAendern_(id, d, {
+        datum: ymd_(new Date(s0.getFullYear(), s0.getMonth(), s0.getDate())),
+        beginn: Utilities.formatDate(s0, tz, 'HH:mm'),
+        ende: Utilities.formatDate(e0, tz, 'HH:mm'),
+        ganztags: t.isAllDayEvent(),
+        start: s0
+      });
+    }
+  }
   var titel = String(d.titel || '').trim();
   if (!titel) { throw new Error('Bitte angeben, was ansteht.'); }
   if (titel.length > 120) { throw new Error('Der Titel ist zu lang.'); }
@@ -451,9 +574,28 @@ function terminAendern_(id, d) {
   }
 }
 
-function terminLoeschen_(id) {
-  var t = terminHolen_(id);
-  if (wiederkehrend_(t)) { throw new Error('Das ist ein wiederkehrender Termin. Den kannst du nur im Google Kalender löschen.'); }
+// umfang: '' bei einem einzelnen Termin, sonst 'einer' oder 'alle'
+function terminLoeschen_(id, datum, umfang) {
+  var h = terminHolen_(id, datum);
+  var t = h.ev;
+  if (!h.ausListe) {
+    throw new Error('Diesen Termin kann ich gerade nicht eindeutig zuordnen. Bitte im Google Kalender löschen.');
+  }
+  if (wiederkehrend_(t, h.ausListe)) {
+    if (umfang !== 'einer' && umfang !== 'alle') {
+      throw new Error('Bitte angeben, ob nur dieser Termin oder die ganze Reihe gelöscht werden soll.');
+    }
+    var titel = t.getTitle();
+    if (umfang === 'alle') {
+      var reihe = kalender_().getEventSeriesById(String(id));
+      if (!reihe) { throw new Error('Die Reihe lässt sich nicht finden.'); }
+      reihe.deleteEventSeries();
+    } else {
+      t.deleteEvent();
+    }
+    // Für Serien gibt es kein Rückgängig: zurückholen geht über den Papierkorb des Google Kalenders
+    return { ok: true, stapel: '', titel: titel, umfang: umfang };
+  }
   var daten = {
     titel: t.getTitle(),
     start: t.getStartTime().getTime(),
