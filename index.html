@@ -532,7 +532,7 @@
   const AKTUALISIEREN_MS = 5 * 60 * 1000;
   const WISCH_SCHWELLE = 45;                // ab so vielen Pixeln gilt es als Wischen
   // Bei jeder Änderung hochzählen und genauso in version.txt eintragen
-  const SEITEN_VERSION = '2026-12-21b';
+  const SEITEN_VERSION = '2026-12-21c';
   const RUHE_ZURUECK_MS = 3 * 60 * 1000;    // ohne Berührung zurück zu "Heute"
   const RUHE_EBENE_MS = 10 * 60 * 1000;     // offene Eingaben schließen
   const RUHE_LEISTE_MS = 20 * 1000;         // dann blendet sich die Leiste unten aus
@@ -644,7 +644,13 @@
     return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + alpha + ')';
   }
   function farbwert(id) { return (id && zustand.farben[id]) || zustand.kalenderFarbe; }
-  // Kategoriefarbe für schmale Balken: sehr helle Farben (z. B. Banane) etwas abdunkeln, damit sie auf Glas sichtbar bleiben
+  // Die Farbe genau so, wie sie im Google Kalender steht
+  function farbeRoh(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(hex || zustand.kalenderFarbe || '');
+    return m ? '#' + m[1] : '#8a857c';
+  }
+  // Nur für Schrift: sehr helle Farben (z. B. Banane) abdunkeln, sonst ist der Text auf Glas nicht zu lesen.
+  // Flächen bekommen farbeRoh, damit sie dieselbe Farbe zeigen wie im Google Kalender.
   function balkenFarbe(hex) {
     const m = /^#?([0-9a-f]{6})$/i.exec(hex || zustand.kalenderFarbe || '');
     if (!m) { return '#8a857c'; }
@@ -807,13 +813,13 @@
     const teile = [];
     if (hw.raus.length) {
       teile.push(h('div', { class: 's' },
-        h('span', { class: 'l', style: 'color:' + balkenFarbe(hw.rausFarbe) }, h('i', { style: 'background:' + balkenFarbe(hw.rausFarbe) }), istHeute ? 'Heute rausstellen' : 'Rausstellen'),
+        h('span', { class: 'l', style: 'color:' + balkenFarbe(hw.rausFarbe) }, h('i', { style: 'background:' + farbeRoh(hw.rausFarbe) }), istHeute ? 'Heute rausstellen' : 'Rausstellen'),
         h('span', { class: 't', text: hw.raus.join(' + ') })));
     }
     hw.geb.forEach((g) => {
       teile.push(h(g.id ? 'button' : 'div', { class: 's', type: g.id ? 'button' : null, style: g.id ? 'text-align:left' : null,
         onclick: g.id ? () => terminAnzeigen(g.id, g.datum) : null },
-        h('span', { class: 'l', style: 'color:' + balkenFarbe(g.farbe) }, h('i', { style: 'background:' + balkenFarbe(g.farbe) }), g.label),
+        h('span', { class: 'l', style: 'color:' + balkenFarbe(g.farbe) }, h('i', { style: 'background:' + farbeRoh(g.farbe) }), g.label),
         h('span', { class: 't', text: g.text })));
     });
     return teile.length ? h('div', { class: 'stoerer' + (klein ? ' klein' : '') }, teile) : null;
@@ -1626,7 +1632,7 @@
       role: t.id ? 'button' : null,
       onclick: t.id ? () => terminAnzeigen(t.id, ymd(tag)) : null
     },
-      h('span', { class: 'punkt', style: 'background:' + balkenFarbe(t.farbe) }),
+      h('span', { class: 'punkt', style: 'background:' + farbeRoh(t.farbe) }),
       zeitZelle(t, tag, kompakt),
       h('div', { class: 'was' }, bald ? h('span', { class: 'bald', text: bald }) : null, t.titel || '(ohne Titel)', info ? h('span', { class: 'info', text: info }) : null)
     );
@@ -1856,10 +1862,7 @@
   }
 
   // Der volle Farbton des Termins, nicht der abgedunkelte Ton der kleinen Punkte
-  function blockFarbe(t) {
-    const m = /^#?([0-9a-f]{6})$/i.exec(t.farbe || zustand.kalenderFarbe || '');
-    return m ? '#' + m[1] : '#8a857c';
-  }
+  function blockFarbe(t) { return farbeRoh(t.farbe); }
 
   // Helle Blöcke bekommen dunkle Schrift, dunkle Blöcke helle
   function schriftAuf(farbe) {
